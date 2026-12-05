@@ -16,6 +16,8 @@ export type CardProps = {
   tone?: Tone | 'accent';
   /** 传了 title 时容器带 aria-label，方便屏幕阅读器区分卡片 */
   className?: string;
+  /** 内容区附加类：固定高度/分栏卡片用它把滚动区约束在卡内（如阅读双栏）。 */
+  bodyClassName?: string;
 };
 
 export function Card({
@@ -27,6 +29,7 @@ export function Card({
   padded = true,
   tone,
   className,
+  bodyClassName,
 }: CardProps) {
   const hasHeader = title != null || actions != null || subtitle != null;
   return (
@@ -59,7 +62,7 @@ export function Card({
       ) : null}
       {hasHeader && children != null ? <div className="rule" role="presentation" /> : null}
       {children != null ? (
-        <div className={cx('flex-1', padded && 'px-4 py-3.5')}>{children}</div>
+        <div className={cx('flex-1', padded && 'px-4 py-3.5', bodyClassName)}>{children}</div>
       ) : null}
       {footer != null ? (
         <>

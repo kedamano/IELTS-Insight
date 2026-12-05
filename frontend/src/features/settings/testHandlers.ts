@@ -19,6 +19,7 @@ import { APP_VERSION } from '../../version';
 import type {
   AttemptSummary,
   BackupList,
+  DiagnosticEvent,
   HealthResponse,
   Settings,
   SnapshotRow,
@@ -176,6 +177,48 @@ export interface SettingsTestContext {
   data: DataTestContext;
 }
 
+/** §18.1：诊断面板的镜像端点；不读日志，只回 UI 安全事件。 */
+export function createDiagnosticsHandlers(initial: DiagnosticEvent[] = []) {
+  let events = [...initial];
+  return {
+    handlers: [
+      http.get(`${API_BASE}/diagnostics/summary`, () => {
+        const by_level: Record<string, number> = {};
+        for (const event of events) by_level[event.level] = (by_level[event.level] ?? 0) + 1;
+        return ok({
+          available: true,
+          count: events.length,
+          bytes: events.reduce((n, e) => n + e.message.length, 0),
+          oldest_at: events[0]?.at ?? null,
+          newest_at: events[events.length - 1]?.at ?? null,
+          by_level,
+        });
+      }),
+      http.get(`${API_BASE}/diagnostics/events`, ({ request }) => {
+        const url = new URL(request.url);
+        const level = url.searchParams.get('level');
+        const tag = url.searchParams.get('tag');
+        const items = events.filter(
+          (e) => (!level || e.level === level) && (!tag || e.tag.includes(tag)),
+        );
+        return ok({ items, total: items.length, truncated: false });
+      }),
+      http.get(`${API_BASE}/diagnostics/export`, () =>
+        Response.json({
+          format: 'ielts-diagnostics',
+          version: 1,
+          exported_at: '2026-12-05T00:00:00Z',
+          app_version: '2.0.0',
+          events,
+        }),
+      ),
+    ] as RequestHandler[],
+    setEvents: (next: DiagnosticEvent[]) => {
+      events = [...next];
+    },
+  };
+}
+
 export function createSettingsHandlers(options: SettingsHandlerOptions = {}): SettingsTestContext {
   let state = options.settings ?? settingsFixture();
   let healthValue = options.health ?? healthFixture();
@@ -187,6 +230,7 @@ export function createSettingsHandlers(options: SettingsHandlerOptions = {}): Se
   // 设置屏挂载时会同时渲染两张新卡，所以它们的端点也要有镜像：
   // 漏了的话，全部既有设置屏用例会去打真实 sidecar（慢且不稳）。
   const data = createDataHandlers(options.data ?? { items: [], trash: [], daysSinceLast: null });
+  const diagnostics = createDiagnosticsHandlers();
 
   const handlers: RequestHandler[] = [
     http.get(`${API_BASE}/health`, () => ok(healthValue)),
@@ -227,7 +271,7 @@ export function createSettingsHandlers(options: SettingsHandlerOptions = {}): Se
   ];
 
   return {
-    handlers: [...handlers, ...data.handlers],
+    handlers: [...handlers, ...data.handlers, ...diagnostics.handlers],
     patchBodies,
     putKeyBodies,
     get deleteCalls() {
@@ -309,6 +353,8 @@ export interface DataTestContext {
   restoreCalls: string[];
   restoreAttemptCalls: string[];
   purgeCalls: string[];
+  /** §18.2：每次导入请求（含 dry_run）的记录。 */
+  importCalls: { dry_run: boolean; tables: string[] }[];
   backupCalls: number;
   setBackupCreateError: (error: { status: number; code: string; detail: string } | null) => void;
   setRestoreError: (error: { status: number; code: string; detail: string } | null) => void;
@@ -328,6 +374,7 @@ export function createDataHandlers(options: DataHandlerOptions = {}): DataTestCo
   const restoreCalls: string[] = [];
   const restoreAttemptCalls: string[] = [];
   const purgeCalls: string[] = [];
+  const importCalls: { dry_run: boolean; tables: string[] }[] = [];
   const counters = { backupCalls: 0, seq: 0 };
 
   /** 同一秒内的多份靠 `-02` 区分（§14.3「永不覆盖」）。 */
@@ -368,6 +415,36 @@ export function createDataHandlers(options: DataHandlerOptions = {}): DataTestCo
       return ok({ restored: name, pre_restore: safety.name });
     }),
 
+    // §18.2 可携带 JSON：导出是裸文件、导入先 dry_run 报数再真写。
+    http.get(`${API_BASE}/data/export`, () =>
+      Response.json({
+        format: 'ielts-insight-portable',
+        version: 1,
+        exported_at: '2026-12-05T00:00:00Z',
+        app_version: APP_VERSION,
+        schema_version: 4,
+        tables: { attempts: [], vocab: [] },
+        checksum: 'mock',
+      }),
+    ),
+
+    http.post(`${API_BASE}/data/import`, async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as {
+        envelope?: { tables?: Record<string, unknown[]> };
+        dry_run?: boolean;
+      };
+      const tables = body.envelope?.tables ?? {};
+      const dryRun = body.dry_run === true;
+      importCalls.push({ dry_run: dryRun, tables: Object.keys(tables) });
+      const counts = Object.fromEntries(Object.entries(tables).map(([name, list]) => [name, list.length]));
+      if (!dryRun) rows = [snapshotFixture('pre-restore', nextStamp()), ...rows];
+      return ok({
+        tables: counts,
+        total_rows: Object.values(counts).reduce((a, b) => a + b, 0),
+        snapshot: dryRun ? null : 'app.pre-restore.20261029T010209.sqlite',
+      });
+    }),
+
     http.get(`${API_BASE}/attempts/trash`, () => ok({ items: trash, total })),
 
     http.post(`${API_BASE}/attempts/:id/restore`, ({ params }) => {
@@ -398,6 +475,7 @@ export function createDataHandlers(options: DataHandlerOptions = {}): DataTestCo
     restoreCalls,
     restoreAttemptCalls,
     purgeCalls,
+    importCalls,
     get backupCalls() {
       return counters.backupCalls;
     },

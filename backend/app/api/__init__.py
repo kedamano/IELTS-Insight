@@ -13,7 +13,10 @@ from app.api import (
     attempts,
     backup,
     content,
+    data,
+    diagnostics,
     drafts,
+    exam,
     health,
     jobs,
     listening,
@@ -50,5 +53,11 @@ api_router.include_router(reading.router)
 api_router.include_router(writing.router)
 # 题库生成（契约 §17）：产物落用户数据目录，装载在下次启动。
 api_router.include_router(content.router)
+# 结构化诊断事件（契约 §18.1）：不读日志文件，只读内存里那份额外记录的 UI 安全事件。
+api_router.include_router(diagnostics.router)
+# 可移植 JSON 导出/导入（契约 §18.2）：与 SQLite 快照互补，换机可迁移。
+api_router.include_router(data.router)
+# 全科模考（契约 §20）：编排四科 attempt，不新增导航项。
+api_router.include_router(exam.router)
 
 __all__ = ["api_router"]

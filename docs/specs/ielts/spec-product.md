@@ -190,6 +190,28 @@ IA（左侧竖轨，顺序即优先级）：
 - AC-C3 原 `OnboardingModal` 的假模型下载进度（`OnboardingModal.tsx:48-61` simulated progress）改为真实的 whisper 首次加载状态（真实懒加载事件）或干脆删掉该步骤。
 - AC-C4 `audio_device` 必须真正传给 `getUserMedia({audio: {deviceId}})`（修掉当前"存了但从不使用"）。
 
+## FR-D 诊断与数据可携带（Wave 10，参考 IELTS-practice）
+
+- **FR-D1 结构化诊断事件**：不读 `app.log`（契约 §15.3 第 5 条），而是在 `faultlog.emit()` 写入同一条消息时顺手记一份**内存环形缓冲**的 UI 安全事件：事件 id、时间、级别、标签、脱敏且去路径的中文消息；上限 2000 条 / 约 2 MiB / 7 天。设置屏「错误与诊断」卡按级别筛选、按 id 查询并导出脱敏 JSON 报告。**日志里有路径与异常类型名，诊断事件里没有**——这是两回事，不许把日志文件读回来。
+  - AC-D1 `GET /api/diagnostics/events` 响应事件不含 `C:\`、`/api/`、`sk-`、`Bearer` 与异常类名；`GET /api/diagnostics/export` 产出可下载的 JSON，且 `test_faultlog.py` 的「无 log 端点」墙仍绿（路径名不含 `log`）。
+- **FR-D2 可移植 JSON 导出/导入**：在现有 SQLite 快照之外，补一份人类可读、带 `sha256` 校验和可携带版本号的 JSON（含核心表行，`settings.ai_key` 永远不导出）。导入先校验格式/版本/校验和/结构版本，`dry_run` 只返回计数不写库；真导入前**必须**先拍一份 `pre-restore` 快照，失败回滚。中文错误不得含路径。
+  - AC-D2a 导出文件被改动任意一个字节后导入被拒（`checksum_mismatch`），库不变。
+  - AC-D2b 真导入后练习记录、生词、设置可读，且备份列表新增一条 `pre-restore`（契约 §14.3）。
+  - AC-D2c 结构版本高于本机时拒绝导入（`schema_version_too_new`），不写库。
+
+## FR-V4 生词本间隔复习（Wave 10）
+
+- **FR-V4** `vocab` 表增 `srs_stage` / `srs_due_at` / `srs_last_review_at` / `srs_reps` / `srs_lapses` / `srs_ease`（契约 §5 迁移 v5）；内置简化 SM-2：四档 `again / hard / good / easy` 推进阶段与到期日，旧词默认即到期。生词本屏内以标签切「全部 / 待复习」，**不新增导航项**；`GET /api/vocab/due` 给出今日队列，`POST /api/vocab/{word}/review` 回填。
+  - AC-V4a 新加入的词 `srs_due_at` 为空并立即出现在待复习队列；`good` 后到期日按阶段推进且 `srs_reps` 加一，`again` 后回到当日且 `srs_lapses` 加一。
+  - AC-V4b 复习批改改备注走同一 upsert，SRS 字段不因编辑备注被清空（与现有 `context/tags` 保护同规则）。
+  - AC-V4c 报告屏「近 7 天新增」文案保持不变——SRS 字段存在不等于允许样机里「已掌握 96 / 待复习 41」那种假读数（契约 §8.2 诚实条款继续有效）。
+
+## FR-EX 全科模拟考试（Wave 10）
+
+- **FR-EX** 不新增导航项：在概览屏加「模考」模式（与口语陪练同款标签切换），把听力模拟卷 + 阅读 + 写作 + 口语串成一场，四科各自照常落 `attempts`，模考会话单独记 `exam_sessions`（迁移 v6）聚合四科 band 与总用时；总分 = 四科 band 平均后按 0.5 夹紧（`clampBand`）。AI 批改未完成时允许离开，回来接回；离线时写作/口语标近似分，总分如实标「含近似分」。
+  - AC-EX1 `POST /api/exam/sessions` 选四科 set 后建会话；同一模块重复提交结果 409，`GET /api/exam/sessions/{id}` 能回读进度。
+  - AC-EX2 四科齐了才能 `finish`，总分与四科 band 一致；缺科时 409 并说明缺哪几科。
+
 ## FR-X 移除项（必须删干净，不留兼容壳）
 
 - AC-X1 删除 `backend/app/services/payment_service.py`、`/payment/order`、`/payment/verify`、`models` 中相关引用、前端 `UpgradePage.tsx`、`api.ts` 的 `getPaymentOrder/verifyPayment`、`msw handlers` 中 payment handler 及其测试。

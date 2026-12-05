@@ -373,6 +373,38 @@
     animation: shimmer 1.4s var(--ease-out) infinite;
   }
 
+  /* 阅读双栏：窄屏上下堆叠，>=1280px 变「原文 | 分隔条 | 题目」三列。
+   * 列宽由行内 CSS 变量 --reading-left/right 控制（30–70fr），拖动条只改变量。 */
+  .reading-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    min-height: 0;
+  }
+
+  @media (min-width: 1280px) {
+    .reading-split {
+      grid-template-columns:
+        minmax(0, var(--reading-left, 1fr))
+        12px
+        minmax(0, var(--reading-right, 1fr));
+      gap: 0;
+    }
+  }
+
+  /* 阅读正文舒适行宽：半屏下也不让一行排到 90+ 字符。 */
+  .reading-measure {
+    width: 100%;
+    max-width: 72ch;
+    margin-inline: auto;
+  }
+
+  /* 阅读答题卡贴底时给内容留出滚动余量，避免最后一行被卡片压住。 */
+  .reading-answer-sheet {
+    background-color: color-mix(in srgb, var(--paper-raised) 94%, transparent);
+    backdrop-filter: blur(8px);
+  }
+
   /* 录音呼吸态：口语模块的主反馈 */
   .breathe {
     animation: breathe 1.6s var(--ease-out) infinite;

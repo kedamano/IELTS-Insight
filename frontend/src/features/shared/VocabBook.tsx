@@ -10,6 +10,7 @@ import {
   type WordInfo,
 } from '../../types/ielts';
 import { localDateOf } from '../report/format';
+import VocabReview from './VocabReview';
 
 /**
  * `GET /vocab` 会把 `phonetics_json` 摊平到条目上（`store._vocab_row`），
@@ -52,6 +53,8 @@ export function VocabBook({ className }: VocabBookProps) {
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<VocabRow | null>(null);
   const [busyError, setBusyError] = useState<string | null>(null);
+  /** §19：不新增导航项，与口语陪练同款标签切换。 */
+  const [mode, setMode] = useState<'all' | 'review'>('all');
   const tts = useTTS();
 
   const list = useApi((options) => vocabList(options), []);
@@ -128,8 +131,39 @@ export function VocabBook({ className }: VocabBookProps) {
     }
   };
 
+  const modeTabs = (
+    <div role="group" aria-label="生词本模式" className="flex flex-wrap items-center gap-1">
+      {(['all', 'review'] as const).map((id) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={mode === id}
+          onClick={() => setMode(id)}
+          className={cx(
+            'rounded-card border px-2.5 py-1 text-xs font-medium transition-colors',
+            mode === id
+              ? 'border-accent bg-accent-soft text-accent'
+              : 'border-rule bg-transparent text-ink-secondary hover:text-ink',
+          )}
+        >
+          {id === 'all' ? '全部词条' : '待复习'}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (mode === 'review') {
+    return (
+      <div className={cx('flex flex-col gap-3', className)}>
+        {modeTabs}
+        <VocabReview onReviewed={() => void list.refetch()} />
+      </div>
+    );
+  }
+
   return (
     <div className={cx('flex flex-col gap-3', className)}>
+      {modeTabs}
       <Card
         title="生词本"
         subtitle={`${rows.length} 个词条 · 显示 ${visible.length} 条`}

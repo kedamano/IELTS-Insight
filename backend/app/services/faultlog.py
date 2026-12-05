@@ -112,7 +112,8 @@ def _to_stderr(line: str, reason: Optional[BaseException]) -> None:
 def emit(level: str, tag: str, message: str) -> None:
     """落一行记录。任何入口（`info`/`warn`/`error`）最终都走这里，也**只有**这里碰 IO。"""
     stamp = datetime.now().astimezone().isoformat(timespec="seconds")
-    line = f"{stamp} | {level} | {os.getpid()} | {redact(f'[{tag}] {message}')}"
+    safe = redact(f"[{tag}] {message}")
+    line = f"{stamp} | {level} | {os.getpid()} | {safe}"
     with _LOCK:
         try:
             _append(line)
@@ -122,6 +123,13 @@ def emit(level: str, tag: str, message: str) -> None:
             print(line, flush=True)
         except BaseException:  # noqa: BLE001 - stdout 是副本，坏了不动文件那条路
             pass
+    # §18.1：同一条消息再记一份 UI 安全事件；诊断坏了不许拖垮日志本身。
+    try:
+        from app.services import diagnostics
+
+        diagnostics.record(level, tag, safe)
+    except BaseException:  # noqa: BLE001
+        pass
 
 
 def info(tag: str, message: str) -> None:

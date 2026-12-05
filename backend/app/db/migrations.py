@@ -121,11 +121,57 @@ def _add_sparring_sessions_table(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sparring_topic ON sparring_sessions(topic_id)")
 
 
+def _add_vocab_srs(conn: sqlite3.Connection) -> None:
+    """v5：生词本间隔复习字段（契约 §19）。
+
+    `has_column` 守卫是硬规矩：新库的 `schema.sql` 已经带列，裸 ALTER 会正好撞在自己身上。
+    历史行的 `srs_due_at IS NULL` 一律视为「立即到期」，不伪造一个复习阶段。
+    """
+    columns = {
+        "srs_stage": "INTEGER NOT NULL DEFAULT 0",
+        "srs_due_at": "TEXT",
+        "srs_last_review_at": "TEXT",
+        "srs_reps": "INTEGER NOT NULL DEFAULT 0",
+        "srs_lapses": "INTEGER NOT NULL DEFAULT 0",
+        "srs_ease": "REAL NOT NULL DEFAULT 2.5",
+    }
+    for name, definition in columns.items():
+        if not has_column(conn, "vocab", name):
+            conn.execute(f"ALTER TABLE vocab ADD COLUMN {name} {definition}")  # noqa: S608 - 固定白名单
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_vocab_due ON vocab(srs_due_at)")
+
+
+def _add_exam_sessions_table(conn: sqlite3.Connection) -> None:
+    """v6：全科模考会话表（契约 §20）。
+
+    四科照常落 `attempts`，这里只存「哪一场用了哪些 set、四科各拿到哪个 attempt/band」。
+    `IF NOT EXISTS` 与 v3/v4 同一条理由：新库的 schema.sql 已建好这张表。
+    """
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS exam_sessions(
+          id TEXT PRIMARY KEY,
+          started_at TEXT,
+          finished_at TEXT,
+          sets_json TEXT NOT NULL,
+          results_json TEXT NOT NULL DEFAULT '{}',
+          overall_band REAL,
+          total_duration_sec REAL,
+          status TEXT NOT NULL DEFAULT 'in_progress',
+          approximate INTEGER DEFAULT 0
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_exam_started ON exam_sessions(started_at)")
+
+
 MIGRATIONS: list[Step] = [
     Step(1, "基线：schema.sql 的当前结构", _baseline),
     Step(2, "练习记录软删：attempts.deleted_at + 索引", _add_attempt_deleted_at),
     Step(3, "草稿副本：drafts 表", _add_drafts_table),
     Step(4, "1 对 1 口语陪练：sparring_sessions 表 + 索引", _add_sparring_sessions_table),
+    Step(5, "生词本间隔复习字段 + 到期索引", _add_vocab_srs),
+    Step(6, "模考会话表 + 索引", _add_exam_sessions_table),
 ]
 
 

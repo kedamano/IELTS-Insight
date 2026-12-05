@@ -233,6 +233,94 @@ export interface TrashItem extends AttemptSummary {
 export interface TrashListResult extends ListResult<TrashItem> {}
 
 // ============================================================
+// 1-W10. 结构化诊断事件（契约 §18.1）
+// 注意：这不是应用日志。日志含路径与异常类型名，这里只有 UI 安全副本。
+// ============================================================
+
+export interface DiagnosticEvent {
+  id: string;
+  /** UTC ISO8601。 */
+  at: string;
+  level: 'INFO' | 'WARNING' | 'ERROR';
+  tag: string;
+  /** 已脱敏、已去路径与异常类型名。 */
+  message: string;
+}
+
+export interface DiagnosticSummary {
+  available: boolean;
+  count: number;
+  bytes: number;
+  oldest_at: string | null;
+  newest_at: string | null;
+  by_level: Record<string, number>;
+}
+
+export interface DiagnosticEventList extends ListResult<DiagnosticEvent> {
+  truncated: boolean;
+}
+
+/** `GET /diagnostics/export` 下载的是裸 JSON（不走 envelope）。 */
+export interface DiagnosticExport {
+  format: 'ielts-diagnostics';
+  version: 1;
+  exported_at: string;
+  app_version: string;
+  events: DiagnosticEvent[];
+}
+
+// ============================================================
+// 1-W10b. 可移植 JSON 导出/导入（契约 §18.2）
+// ============================================================
+
+export interface PortableEnvelope {
+  format: 'ielts-insight-portable';
+  version: 1;
+  exported_at: string;
+  app_version: string;
+  schema_version: number;
+  tables: Record<string, Record<string, unknown>[]>;
+  checksum: string;
+}
+
+export interface ImportReport {
+  tables: Record<string, number>;
+  total_rows: number;
+  /** 真导入前拍下的 pre-restore 副本名；dry_run 时为 null。 */
+  snapshot: string | null;
+}
+
+// ============================================================
+// 1-W10d. 全科模拟考试（契约 §20）
+// ============================================================
+
+export interface ExamResultRow {
+  attempt_id: string;
+  band: number;
+  duration_sec: number;
+  approximate: boolean;
+}
+
+export interface ExamSession {
+  id: string;
+  started_at: string;
+  finished_at: string | null;
+  sets: Record<Module, string>;
+  results: Partial<Record<Module, ExamResultRow>>;
+  overall_band: number | null;
+  total_duration_sec: number | null;
+  status: 'in_progress' | 'finished';
+  approximate: boolean;
+}
+
+export interface ExamSets {
+  listening: SetMeta[];
+  reading: SetMeta[];
+  writing: SetMeta[];
+  speaking: SetMeta[];
+}
+
+// ============================================================
 // 2-S. 口语（契约 §2-S、§3-S）
 // ============================================================
 
@@ -1336,7 +1424,17 @@ export interface VocabNote {
   created_at?: string;
   /** `vocab.phonetics_json` 解出的详情，可缺省。 */
   phonetics?: WordInfo | null;
+  /** §19 Wave 10：SRS 字段；旧词 `srs_due_at` 为空表示立即到期。 */
+  srs_stage?: number;
+  srs_due_at?: string | null;
+  srs_last_review_at?: string | null;
+  srs_reps?: number;
+  srs_lapses?: number;
+  srs_ease?: number;
 }
+
+/** §19：四档复习评分。 */
+export type SrsGrade = 'again' | 'hard' | 'good' | 'easy';
 
 export interface VocabAddBody {
   word: string;

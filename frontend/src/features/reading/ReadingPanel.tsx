@@ -9,7 +9,7 @@
  * - 草稿 `useDraftAutosave('reading_<set_id>')`，提交成功后 `clear()`（FR-W2 同规则）。
  * - 题面无答案（§2-R），「定位」只用 `paragraph_label` 或题干关键词，绝不猜答案位置。
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Badge, Button, Card, Tile, Toast } from '../../components/ui';
 import { getSettings, postReadingAttempt, readingSet, readingSets } from '../../services/api';
 import { useApi } from '../../hooks/useApi';
@@ -22,11 +22,21 @@ import type {
   ReadingQuestionPublic,
   ReadingSetMeta,
 } from '../../types/ielts';
+import { AnswerSheet } from './AnswerSheet';
 import { PassageView } from './PassageView';
 import { QuestionNav } from './QuestionNav';
+import { ReadingOptions } from './ReadingOptions';
 import { ReadingReview } from './ReadingReview';
+import { ReadingWorkspace } from './ReadingWorkspace';
 import { useParagraphHighlight } from './Highlight';
 import { Timer } from './Timer';
+import {
+  READING_FONT_PX,
+  useReadingFlags,
+  useReadingPrefs,
+  type ReadingFontSize,
+  type ReadingPrefs,
+} from './readingPrefs';
 import {
   answeredCount,
   parseAnswers,
@@ -51,6 +61,7 @@ export default function ReadingPanel() {
   const [setId, setSetId] = useState<string | null>(null);
   const [report, setReport] = useState<ReadingObjectiveReport | null>(null);
   const highlight = useParagraphHighlight();
+  const readingPrefs = useReadingPrefs();
 
   const setsQuery = useApi((options) => readingSets({}, options), []);
   const setQuery = useApi((options) => readingSet(setId ?? '', options), [setId], { enabled: !!setId });
@@ -58,6 +69,9 @@ export default function ReadingPanel() {
 
   const set = setQuery.data as ReadingSetView | null;
   const showChineseHints = settingsQuery.data?.show_chinese_hints ?? true;
+  const workspaceStyle = {
+    '--reading-font-size': `${READING_FONT_PX[readingPrefs.prefs.fontSize]}px`,
+  } as CSSProperties;
 
   const openSet = (id: string) => {
     setSetId(id);
@@ -126,7 +140,10 @@ export default function ReadingPanel() {
             <Badge>点「定位到原文」可高亮段落 2 秒</Badge>
           )}
         </div>
-        <div className="grid min-h-0 grid-cols-1 gap-3 xl:grid-cols-2">
+        <div
+          className="grid min-h-0 grid-cols-1 gap-3 xl:grid-cols-2"
+          style={workspaceStyle}
+        >
           <PassageView set={set} activeLabel={highlight.activeLabel} reviewMode className="max-h-[72vh]" />
           <ReadingReview
             set={set}
@@ -146,6 +163,10 @@ export default function ReadingPanel() {
       key={set.id}
       set={set}
       highlight={highlight}
+      prefs={readingPrefs.prefs}
+      onFontSize={readingPrefs.setFontSize}
+      onSplitRatio={readingPrefs.setSplitRatio}
+      onResetPrefs={readingPrefs.reset}
       onSubmitted={(next) => setReport(next)}
       onExit={backToPicker}
     />
@@ -155,18 +176,33 @@ export default function ReadingPanel() {
 export type ReadingExamProps = {
   set: ReadingSetView;
   highlight: ReturnType<typeof useParagraphHighlight>;
+  prefs: ReadingPrefs;
+  onFontSize: (size: ReadingFontSize) => void;
+  onSplitRatio: (ratio: number) => void;
+  onResetPrefs: () => void;
   onSubmitted: (report: ReadingObjectiveReport) => void;
   onExit: () => void;
 };
 
-/** 做题区：计时 + 草稿 + 双栏 + 提交。`key={set.id}` 保证切集时整段重置。 */
-export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExamProps) {
+/** 做题区：计时 + 草稿 + 双栏 + 答题卡 + 提交。`key={set.id}` 保证切集时整段重置。 */
+export function ReadingExam({
+  set,
+  highlight,
+  prefs,
+  onFontSize,
+  onSplitRatio,
+  onResetPrefs,
+  onSubmitted,
+  onExit,
+}: ReadingExamProps) {
   const draft = useDraftAutosave(readingDraftKey(set.id), '{}', { delayMs: 300 });
   const answers = useMemo(() => parseAnswers(draft.value), [draft.value]);
+  const flagsApi = useReadingFlags(set.id);
   const [pending, setPending] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
   const submittedRef = useRef(false);
 
   const total = set.questions.length;
@@ -174,6 +210,7 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
   // 磁贴条读数（契约 §8.3 规则 2）：全取本屏已有的草稿 / 计时 / 篇章状态，不另发请求。
   const blank = total - answered;
   const paragraphs = set.passage?.paragraphs?.length ?? 0;
+  const firstUnanswered = set.questions.find((question) => (answers[question.id] ?? '').trim() === '') ?? null;
 
   // onExpire 与 submit 互相引用：submit 走 ref，timer 只调用最新那一份。
   const submitRef = useRef<((timedOut: boolean) => Promise<void>) | null>(null);
@@ -184,6 +221,7 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
       void submitRef.current?.(true);
     },
   });
+  const remainingRatio = timer.durationMs > 0 ? Math.max(0, timer.remainingMs / timer.durationMs) : 0;
   const elapsedRef = useRef(timer.elapsedSec);
   elapsedRef.current = timer.elapsedSec;
   const expiredRef = useRef(timer.expired);
@@ -206,6 +244,8 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
         draft.flush();
         const result = await postReadingAttempt(set.id, body);
         draft.clear();
+        // 交卷后清掉「待回看」标记：下一轮重做同一套题时不该再挂着上一轮的旗子。
+        flagsApi.clear();
         onSubmitted(result);
       } catch (caught: unknown) {
         // 失败必须可见且可重试（CONSTITUTION §3）
@@ -215,7 +255,7 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
         setSubmitError(timedOut ? `自动提交失败：${message}` : message);
       }
     },
-    [answers, draft, onSubmitted, set.id, set.questions],
+    [answers, draft, flagsApi, onSubmitted, set.id, set.questions, set.time_limit_sec],
   );
   submitRef.current = submit;
 
@@ -227,6 +267,20 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
     },
     [draft],
   );
+
+  const jumpToQuestion = useCallback((question: ReadingQuestionPublic) => {
+    setActiveQuestionId(question.id);
+    const node = document.querySelector<HTMLElement>(`[data-question-id="${question.id}"]`);
+    if (!node) return;
+    if (typeof node.scrollIntoView === 'function') {
+      node.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+    const control = node.querySelector<HTMLElement>(
+      '[data-answer-control] input, [data-answer-control] select, [data-answer-control] textarea, [data-answer-control] [role="radio"], [data-answer-control] button',
+    );
+    // `preventScroll` 避免聚焦把刚滚到顶部的题又推走；jsdom 不支持时会安全忽略。
+    control?.focus({ preventScroll: true });
+  }, []);
 
   const onLocate = useCallback(
     (label: string | null) => {
@@ -242,9 +296,21 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-rule bg-paper-raised px-3 py-2 shadow-elevated">
+      <div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 rounded-card border border-rule bg-paper-raised/95 px-3 py-2 shadow-elevated backdrop-blur-sm">
         <div className="flex flex-wrap items-center gap-4">
           <Timer remainingSec={timer.remainingSec} expired={timer.expired} running={timer.running} />
+          <span
+            aria-hidden="true"
+            className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-paper-sunken sm:block"
+          >
+            <span
+              className="block h-full rounded-full transition-[width] duration-[var(--motion-base)]"
+              style={{
+                width: `${Math.round(remainingRatio * 100)}%`,
+                backgroundColor: timer.remainingSec <= 180 ? 'var(--band-poor)' : 'var(--accent)',
+              }}
+            />
+          </span>
           {draft.restored ? <Badge tone="mid">已恢复上次草稿</Badge> : null}
           {draft.available ? null : <Badge tone="poor">本地草稿不可用</Badge>}
           {/* §14.5：学习库那份副本没写上时必须可见。 */}
@@ -255,7 +321,13 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
           ) : null}
           {draft.error ? <Badge tone="poor">{draft.error}</Badge> : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ReadingOptions
+            prefs={prefs}
+            onFontSize={onFontSize}
+            onSplitRatio={onSplitRatio}
+            onReset={onResetPrefs}
+          />
           <Button variant="ghost" size="sm" onClick={onExit}>
             退出练习
           </Button>
@@ -296,10 +368,22 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
         <Toast tone="warn">
           <div className="flex flex-col gap-2">
             <span>还有 {total - answered} 题未作答，未答题会按 0 分计入总分。</span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="primary" onClick={() => void submit(false)}>
                 仍然提交
               </Button>
+              {firstUnanswered ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setConfirming(false);
+                    jumpToQuestion(firstUnanswered);
+                  }}
+                >
+                  去看第 {firstUnanswered.number} 题
+                </Button>
+              ) : null}
               <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
                 返回继续作答
               </Button>
@@ -328,17 +412,42 @@ export function ReadingExam({ set, highlight, onSubmitted, onExit }: ReadingExam
         </Toast>
       ) : null}
 
-      <div className="grid min-h-0 grid-cols-1 gap-3 xl:grid-cols-2">
-        <PassageView set={set} activeLabel={highlight.activeLabel} className="max-h-[72vh]" />
-        <QuestionNav
-          set={set}
-          answers={answers}
-          onAnswer={onAnswer}
-          onLocate={onLocate}
-          disabled={pending}
-          className="max-h-[72vh]"
+      <div style={{ '--reading-font-size': `${READING_FONT_PX[prefs.fontSize]}px` } as CSSProperties}>
+        <ReadingWorkspace
+          ratio={prefs.splitRatio}
+          onRatioChange={onSplitRatio}
+          left={
+            <PassageView
+              set={set}
+              activeLabel={highlight.activeLabel}
+              className="h-[64vh] min-h-[380px] max-h-[760px]"
+            />
+          }
+          right={
+            <QuestionNav
+              set={set}
+              answers={answers}
+              onAnswer={onAnswer}
+              onLocate={onLocate}
+              flags={flagsApi.flags}
+              onToggleFlag={flagsApi.toggle}
+              activeId={activeQuestionId}
+              onFocusQuestion={setActiveQuestionId}
+              disabled={pending}
+              className="h-[64vh] min-h-[380px] max-h-[760px]"
+            />
+          }
         />
       </div>
+
+      <AnswerSheet
+        questions={set.questions}
+        answers={answers}
+        flags={flagsApi.flags}
+        activeId={activeQuestionId}
+        onJump={jumpToQuestion}
+        className="mt-1"
+      />
     </div>
   );
 }

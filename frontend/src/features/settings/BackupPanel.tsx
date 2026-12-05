@@ -10,11 +10,18 @@
  * - 本机路径全项目只在这里显示（§14.3），错误文案与弹窗里一律不许出现。
  * - 只读降级时写动作禁用（§14.6）：点了只会撞 503，而用户此刻需要的是看清退路还在不在。
  */
-import { useCallback, useState } from 'react';
-import { Badge, Button, Card, Modal, Tile, Toast } from '../../components/ui';
+import { useCallback, useState, type ChangeEvent } from 'react';
+import { Badge, Button, Card, Modal, Tile, Toast, cx } from '../../components/ui';
 import { useApi } from '../../hooks/useApi';
-import { backups, createBackup, describeActionError, restoreBackup } from '../../services/api';
-import type { SnapshotRow } from '../../types/ielts';
+import {
+  backups,
+  createBackup,
+  dataExportUrl,
+  describeActionError,
+  importPortableData,
+  restoreBackup,
+} from '../../services/api';
+import type { ImportReport, PortableEnvelope, SnapshotRow } from '../../types/ielts';
 import { formatDateTime } from '../report/format';
 
 /** 后端 tag → 人话（§14.8：不许把机器名甩给用户）。 */
@@ -23,6 +30,25 @@ const TAG_LABEL_ZH: Record<string, string> = {
   startup: '自动备份',
   'pre-upgrade': '升级前',
   'pre-restore': '恢复前',
+};
+
+/** §18.2：导出报告里出现的表名翻成人话，别把 `attempt_items` 甩给用户。 */
+const TABLE_LABEL_ZH: Record<string, string> = {
+  attempts: '练习记录',
+  attempt_items: '逐题作答',
+  review_items: '错题本',
+  vocab: '生词本',
+  settings: '本机设置',
+  drafts: '草稿',
+  plan_tasks: '今日计划',
+  practice_minutes: '练习时长',
+  speaking_sessions: '口语会话',
+  speaking_turns: '口语作答',
+  sparring_sessions: '陪练会话',
+  exam_sessions: '模考会话',
+  sets: '题库',
+  sets_meta: '题库索引',
+  jobs: '批改队列',
 };
 
 const TAG_TONE: Record<string, 'good' | 'neutral' | 'accent'> = {
@@ -54,11 +80,12 @@ export interface BackupPanelProps {
 
 export function BackupPanel({ storageReadonly = false }: BackupPanelProps) {
   const call = useApi((options) => backups(options), []);
-  const [busy, setBusy] = useState<'create' | 'restore' | null>(null);
+  const [busy, setBusy] = useState<'create' | 'restore' | 'import' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmRow, setConfirmRow] = useState<SnapshotRow | null>(null);
   const [copied, setCopied] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{ envelope: PortableEnvelope; report: ImportReport } | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
     await call.refetch();
@@ -95,6 +122,40 @@ export function BackupPanel({ storageReadonly = false }: BackupPanelProps) {
     }
   };
 
+  /** §18.2：选文件后先 `dry_run` 报数，确认弹窗里说清会覆盖多少行，再真写。 */
+  const pickImportFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setActionError(null);
+    try {
+      const envelope = JSON.parse(await file.text()) as PortableEnvelope;
+      const report = await importPortableData({ envelope, dry_run: true });
+      setPendingImport({ envelope, report });
+    } catch (error) {
+      setActionError(describeActionError(error, '这份文件读不出来，或不是可识别的备份'));
+    }
+  };
+
+  const runImport = async (): Promise<void> => {
+    if (!pendingImport) return;
+    setBusy('import');
+    setActionError(null);
+    try {
+      const report = await importPortableData({ envelope: pendingImport.envelope });
+      setNotice(
+        `已导入 ${report.total_rows} 行数据，恢复前副本已存好。其它页面的数据请重新读取，或重启应用。`,
+      );
+      setPendingImport(null);
+      await reload();
+    } catch (error) {
+      setActionError(describeActionError(error, '导入没有完成'));
+      setPendingImport(null);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const copyDirectory = async (directory: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(directory);
@@ -114,15 +175,41 @@ export function BackupPanel({ storageReadonly = false }: BackupPanelProps) {
       title="数据与备份"
       subtitle="副本只存在本机；每一轮练习记录都可以回到下面任意一份的样子"
       actions={
-        <Button
-          size="sm"
-          variant="outline"
-          loading={busy === 'create'}
-          disabled={storageReadonly || busy !== null}
-          onClick={() => void snapshotBackup()}
-        >
-          立即备份一份
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            loading={busy === 'create'}
+            disabled={storageReadonly || busy !== null}
+            onClick={() => void snapshotBackup()}
+          >
+            立即备份一份
+          </Button>
+          <a
+            href={dataExportUrl()}
+            download="ielts-insight-portable-v1.json"
+            className="inline-flex h-7 items-center justify-center rounded-card border border-rule px-2.5 text-xs font-medium text-ink-secondary hover:bg-paper-sunken hover:text-ink"
+          >
+            导出可移植 JSON
+          </a>
+          <label
+            className={cx(
+              'inline-flex h-7 cursor-pointer items-center justify-center rounded-card border border-rule px-2.5 text-xs font-medium',
+              storageReadonly || busy !== null
+                ? 'cursor-not-allowed opacity-45'
+                : 'text-ink-secondary hover:bg-paper-sunken hover:text-ink',
+            )}
+          >
+            从 JSON 导入
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              disabled={storageReadonly || busy !== null}
+              onChange={(event) => void pickImportFile(event)}
+            />
+          </label>
+        </div>
       }
     >
       <div className="flex flex-col gap-3">
@@ -246,6 +333,45 @@ export function BackupPanel({ storageReadonly = false }: BackupPanelProps) {
         </p>
         <p className="mt-2 text-xs text-ink-secondary">
           完成后其它页面的数据要重新读取（或重启应用），因为结构也可能跟着回到旧版本。
+        </p>
+      </Modal>
+
+      <Modal
+        open={pendingImport !== null}
+        onClose={() => setPendingImport(null)}
+        title="从可移植 JSON 导入？"
+        description={pendingImport ? `共 ${pendingImport.report.total_rows} 行数据` : undefined}
+        size="sm"
+        footer={
+          <>
+            <Button variant="default" onClick={() => setPendingImport(null)}>
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              loading={busy === 'import'}
+              onClick={() => void runImport()}
+            >
+              确认导入
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed">
+          当前进度会被这份文件覆盖。导入之前，系统会先把<strong className="font-medium">现在</strong>
+          的状态存成一份「恢复前」副本，所以这一步也能撤回。
+        </p>
+        <ul className="mt-2 flex flex-wrap gap-2 text-xs text-ink-secondary">
+          {pendingImport
+            ? Object.entries(pendingImport.report.tables).map(([table, count]) => (
+                <li key={table}>
+                  {TABLE_LABEL_ZH[table] ?? table} {count} 行
+                </li>
+              ))
+            : null}
+        </ul>
+        <p className="mt-2 text-xs text-ink-muted">
+          导入完成后其它页面需要重新读取（或重启应用）；AI 密钥永远不会出现在这类文件里。
         </p>
       </Modal>
     </Card>

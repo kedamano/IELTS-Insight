@@ -294,3 +294,54 @@ describe('生词本顶部磁贴条（契约 §8.3）', () => {
   });
 });
 
+describe('§19 待复习模式（SRS）', () => {
+  function installReview(queue: VocabNote[]) {
+    const reviews: { word: string; grade: string }[] = [];
+    let current = [...queue];
+    installVocab([]);
+    server.use(
+      http.get(`${API_BASE}/vocab/due`, () => Response.json({ data: { items: current, total: current.length } })),
+      http.post(`${API_BASE}/vocab/:word/review`, async ({ params, request }) => {
+        const body = (await request.json()) as { grade: string };
+        reviews.push({ word: String(params.word), grade: body.grade });
+        current = current.filter((item) => item.word !== String(params.word));
+        return Response.json({ data: { ...queue[0], srs_stage: 1 } });
+      }),
+    );
+    return { reviews };
+  }
+
+  async function openReview(queue: VocabNote[]) {
+    const ctx = installReview(queue);
+    render(<VocabBook />);
+    fireEvent.click(screen.getByRole('button', { name: '待复习' }));
+    return ctx;
+  }
+
+  it('先回忆再看答案：释义默认藏着，四档评分提交后队列刷新', async () => {
+    const item = row({ word: 'meticulous', zh: '一丝不苟的', note_zh: '写作描写人物好用' });
+    const ctx = await openReview([item]);
+
+    expect(await screen.findByText('meticulous')).toBeTruthy();
+    expect(screen.queryByText('一丝不苟的')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '显示答案' }));
+    expect(screen.getByText('一丝不苟的')).toBeTruthy();
+
+    const card = screen.getByRole('button', { name: '记得' }).closest('div');
+    fireEvent.click(screen.getByRole('button', { name: '记得' }));
+
+    await waitFor(() => {
+      expect(ctx.reviews).toEqual([{ word: 'meticulous', grade: 'good' }]);
+    });
+    expect(await screen.findByText(/今天没有到期的词/)).toBeTruthy();
+    expect(card).toBeTruthy();
+  });
+
+  it('空队列如实说明，不显示假数字', async () => {
+    await openReview([]);
+    expect(await screen.findByText(/今天没有到期的词/)).toBeTruthy();
+    const tile = await screen.findByLabelText('复习关键指标');
+    expect(tile.querySelector('[data-metric="vocab.due"]')?.textContent).toContain('0');
+  });
+});
+

@@ -18,6 +18,7 @@ import { server } from '../../test/mocks/server';
 import { API_BASE } from '../../services/api';
 import { draftStorageKey } from '../../hooks/useDraftAutosave';
 import ReadingPanel, { buildAnswerBody } from './ReadingPanel';
+import { READING_PREFS_KEY, readingFlagsKey } from './readingPrefs';
 import { readingHandlers, readingTestState } from './testHandlers';
 import { FIXTURE_READING_SET, FIXTURE_SHORT_SET, FIXTURE_TIMEOUT_SET } from './testFixtures';
 
@@ -368,6 +369,61 @@ describe('讲评 → 回看原文', () => {
     await openSetByTitle(FIXTURE_SHORT_SET.title_zh);
     fireEvent.click(screen.getByRole('button', { name: '退出练习' }));
     expect(await screen.findByText('选择阅读套题')).toBeInTheDocument();
+  });
+});
+
+describe('阅读版式与答题卡（参考 IELTS-practice）', () => {
+  it('显示设置改字号并持久化，关闭按钮收起面板', async () => {
+    render(<ReadingPanel />);
+    await openSetByTitle(FIXTURE_SHORT_SET.title_zh);
+
+    fireEvent.click(screen.getByRole('button', { name: '显示设置' }));
+    fireEvent.click(screen.getByRole('button', { name: '大' }));
+
+    expect(localStorage.getItem(READING_PREFS_KEY)).toContain('"fontSize":"lg"');
+    expect(
+      screen.getByTestId('reading-workspace').parentElement?.style.getPropertyValue('--reading-font-size'),
+    ).toBe('17px');
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭显示设置' }));
+    expect(screen.queryByRole('dialog', { name: '阅读显示设置' })).not.toBeInTheDocument();
+  });
+
+  it('答题卡可标记、跳转，并把当前题信号传给题单', async () => {
+    render(<ReadingPanel />);
+    await openSetByTitle(FIXTURE_SHORT_SET.title_zh);
+
+    fireEvent.click(screen.getByRole('button', { name: '标记第 1 题' }));
+    expect(localStorage.getItem(readingFlagsKey(SHORT_SET))).toContain('q1');
+
+    const chip = screen.getByRole('button', { name: '第 1 题，未作答，已标记' });
+    fireEvent.click(chip);
+
+    expect(chip).toHaveAttribute('aria-current', 'step');
+    expect(document.querySelector('[data-question-id="q1"]')).toHaveAttribute('data-question-active', 'true');
+  });
+
+  it('拖动条方向键调整左右栏比例并写入偏好', async () => {
+    render(<ReadingPanel />);
+    await openSetByTitle(FIXTURE_SHORT_SET.title_zh);
+
+    const divider = screen.getByRole('separator', { name: '调整原文与题目宽度' });
+    fireEvent.keyDown(divider, { key: 'ArrowRight' });
+
+    expect(localStorage.getItem(READING_PREFS_KEY)).toContain('"splitRatio":52');
+    expect(divider).toHaveAttribute('aria-valuenow', '52');
+  });
+
+  it('未答确认里的「去看第 N 题」跳到第一道空题', async () => {
+    render(<ReadingPanel />);
+    await openSetByTitle(FIXTURE_SHORT_SET.title_zh);
+
+    fireEvent.change(screen.getByLabelText('第 10 题答案'), { target: { value: 'metres' } });
+    fireEvent.click(screen.getByRole('button', { name: '提交作答' }));
+    fireEvent.click(await screen.findByRole('button', { name: '去看第 1 题' }));
+
+    expect(document.querySelector('[data-question-id="q1"]')).toHaveAttribute('data-question-active', 'true');
+    expect(screen.getByRole('button', { name: '第 1 题，未作答' })).toHaveAttribute('aria-current', 'step');
   });
 });
 

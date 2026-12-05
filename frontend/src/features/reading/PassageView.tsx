@@ -13,7 +13,6 @@ import {
 } from './Highlight';
 import { SelectionVocabPopover, useSelectionVocab } from './SelectionVocab';
 import type { ReadingSetView } from './readingDraft';
-import { QUESTION_TYPE_LABEL_ZH } from '../../types/ielts';
 
 export type PassageViewProps = {
   set: ReadingSetView;
@@ -22,13 +21,6 @@ export type PassageViewProps = {
   /** 讲评态：段落仍要滚动定位，但不再显示作答相关提示。 */
   reviewMode?: boolean;
   className?: string;
-};
-
-const LEVEL_LABEL_ZH: Record<string, string> = {
-  beginner: '入门',
-  intermediate: '中级',
-  'upper-intermediate': '中高级',
-  advanced: '高级',
 };
 
 export function PassageView({ set, activeLabel, reviewMode = false, className }: PassageViewProps) {
@@ -41,40 +33,34 @@ export function PassageView({ set, activeLabel, reviewMode = false, className }:
     onFeedback: (message, tone) => setFeedback({ message, tone }),
   });
 
-  const questionTypes = Array.from(new Set(set.questions.map((q) => q.type)));
-
   return (
     <Card
       className={cx('min-h-0', className)}
-      title={
-        <span className="flex flex-wrap items-baseline gap-2">
-          <span>{set.title || set.title_zh}</span>
-          <span className="font-code text-xs text-ink-muted">{set.id}</span>
-        </span>
-      }
-      subtitle={set.title && set.title_zh ? set.title_zh : undefined}
+      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
+      title={set.title_zh || set.title}
+      subtitle={set.title && set.title_zh ? set.title : undefined}
       actions={
         <div className="flex items-center gap-1.5">
-          {set.level ? <Badge tone="accent">{LEVEL_LABEL_ZH[set.level] ?? set.level}</Badge> : null}
           {set.word_count ? <Badge>{set.word_count} 词</Badge> : null}
         </div>
       }
       footer={
-        <div className="flex flex-col gap-1.5">
-          {questionTypes.length > 0 ? (
-            <p className="text-xs text-ink-muted">
-              题型：{questionTypes.map((type) => QUESTION_TYPE_LABEL_ZH[type] ?? type).join(' · ')}
-            </p>
-          ) : null}
-          <p className="text-xs text-ink-muted">选中篇章中的单词或搭配（4 词以内），可加入生词本。</p>
-        </div>
+        reviewMode ? (
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-ink-muted">讲评模式：点击题目区的「定位到原文」跳转对应段落。</span>
+            <Button variant="ghost" size="sm" onClick={vocab.dismiss}>
+              清除高亮
+            </Button>
+          </div>
+        ) : undefined
       }
     >
       <div className="flex h-full min-h-0 flex-col gap-2">
         {set.instruction_zh ? (
-          <p className="rounded-card bg-paper-sunken px-2.5 py-2 text-xs text-ink-secondary">
-            {set.instruction_zh}
-          </p>
+          <details className="shrink-0 rounded-card bg-paper-sunken px-2.5 py-1.5 text-xs text-ink-secondary">
+            <summary className="cursor-pointer select-none font-medium text-ink-secondary">题面说明</summary>
+            <p className="mt-1.5 leading-5">{set.instruction_zh}</p>
+          </details>
         ) : null}
 
         {feedback ? (
@@ -98,10 +84,13 @@ export function PassageView({ set, activeLabel, reviewMode = false, className }:
         <div
           ref={rootRef}
           data-testid="passage-scroll"
+          aria-label="阅读原文"
+          title="选中单词或搭配（4 词以内）可加入生词本"
           className={cx(
             'relative min-h-0 flex-1 overflow-y-auto rounded-card border border-rule bg-paper px-3 py-2',
-            'font-serif text-[15px] leading-[1.75] text-ink',
+            'font-serif leading-[1.8] text-ink',
           )}
+          style={{ fontSize: 'var(--reading-font-size, 15px)' }}
           onMouseUp={(event) => vocab.capture(event)}
           onKeyUp={(event) => vocab.capture(event)}
         >
@@ -116,30 +105,32 @@ export function PassageView({ set, activeLabel, reviewMode = false, className }:
             />
           ) : null}
 
-          {set.passage?.paragraphs?.length ? (
-            set.passage.paragraphs.map((paragraph) => (
-              <HighlightedParagraph
-                key={paragraph.label}
-                label={paragraph.label}
-                setId={set.id}
-                active={activeLabel === paragraph.label}
-              >
-                <p className="flex gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 font-code text-xs leading-[1.75] text-accent"
-                  >
-                    [{paragraph.label}]
-                  </span>
-                  <span data-paragraph-text className="min-w-0 flex-1">
-                    {paragraph.text}
-                  </span>
-                </p>
-              </HighlightedParagraph>
-            ))
-          ) : (
-            <p className="text-sm text-ink-muted">篇章为空（内容未加载）。</p>
-          )}
+          <div className="reading-measure">
+            {set.passage?.paragraphs?.length ? (
+              set.passage.paragraphs.map((paragraph) => (
+                <HighlightedParagraph
+                  key={paragraph.label}
+                  label={paragraph.label}
+                  setId={set.id}
+                  active={activeLabel === paragraph.label}
+                >
+                  <p className="flex gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 font-code text-xs leading-[1.8] text-accent"
+                    >
+                      [{paragraph.label}]
+                    </span>
+                    <span data-paragraph-text className="min-w-0 flex-1">
+                      {paragraph.text}
+                    </span>
+                  </p>
+                </HighlightedParagraph>
+              ))
+            ) : (
+              <p className="text-sm text-ink-muted">篇章为空（内容未加载）。</p>
+            )}
+          </div>
         </div>
 
         {reviewMode ? (

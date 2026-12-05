@@ -140,3 +140,26 @@ def remove_vocab(word: str):
     if not store.delete_vocab(word):
         raise not_found("生词不在生词本中")
     return ok({"deleted": True})
+
+
+@router.get("/vocab/due")
+def due_vocab(limit: int = Query(20, ge=1, le=200)) -> dict:
+    """§19：今日待复习队列。历史词 `srs_due_at IS NULL` 立即到期。"""
+    items = store.list_due_vocab(limit)
+    return ok({"items": items, "total": len(items)})
+
+
+@router.post("/vocab/{word}/review")
+async def review_vocab(word: str, request: Request) -> dict:
+    """§19：四档评分推进 SRS 计划。"""
+    try:
+        body = await request.json()
+    except Exception:
+        raise bad_request("请求体应为合法 JSON。") from None
+    grade = body.get("grade") if isinstance(body, dict) else None
+    if grade not in store.GRADES:
+        raise bad_request("评分只支持 again / hard / good / easy。")
+    updated = store.review_vocab(word, grade)
+    if updated is None:
+        raise not_found("生词不在生词本中")
+    return ok(updated)

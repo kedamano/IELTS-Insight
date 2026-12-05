@@ -80,6 +80,13 @@ import type {
   WritingTasksQuery,
   ContentJob,
   GenerateContentBody,
+  DiagnosticEventList,
+  DiagnosticSummary,
+  ExamSession,
+  ExamSets,
+  ImportReport,
+  PortableEnvelope,
+  SrsGrade,
 } from '../types/ielts';
 
 // ============================================================
@@ -726,6 +733,16 @@ export function vocabExportUrl(format: VocabExportFormat = 'csv'): string {
   return apiUrl(`/vocab/export${qs({ format })}`);
 }
 
+/** #39b `GET /vocab/due`（§19：今日待复习队列）。 */
+export function vocabDue(opts?: ApiRequestOptions): Promise<ListResult<VocabNote>> {
+  return fetchJson<ListResult<VocabNote>>(apiUrl('/vocab/due'), {}, opts);
+}
+
+/** #39c `POST /vocab/{word}/review`（§19：四档推进 SRS）。 */
+export function reviewVocab(word: string, grade: SrsGrade, opts?: ApiRequestOptions): Promise<VocabNote> {
+  return fetchJson<VocabNote>(apiUrl(`/vocab/${enc(word)}/review`), postJson({ grade }), opts);
+}
+
 // ============================================================
 // 9. TTS（#39）
 // ============================================================
@@ -828,6 +845,83 @@ export function restoreBackup(name: string, opts?: ApiRequestOptions): Promise<B
 }
 
 // ============================================================
+// 11b. Wave 10：结构化诊断事件（契约 §18.1，不读日志）
+// ============================================================
+
+/** #58 `GET /diagnostics/summary`。 */
+export function diagnosticsSummary(opts?: ApiRequestOptions): Promise<DiagnosticSummary> {
+  return fetchJson<DiagnosticSummary>(apiUrl('/diagnostics/summary'), {}, opts);
+}
+
+/** #59 `GET /diagnostics/events`。 */
+export function diagnosticsEvents(
+  query: { level?: string; tag?: string; limit?: number; offset?: number } = {},
+  opts?: ApiRequestOptions,
+): Promise<DiagnosticEventList> {
+  return fetchJson<DiagnosticEventList>(apiUrl(`/diagnostics/events${qs({ ...query })}`), {}, opts);
+}
+
+/** #60 导出 URL（裸 JSON 文件响应，不走 envelope）。 */
+export function diagnosticsExportUrl(): string {
+  return apiUrl('/diagnostics/export');
+}
+
+// ============================================================
+// 11c. Wave 10：可移植 JSON 导出/导入（契约 §18.2）
+// ============================================================
+
+/** #61 导出 URL（裸 JSON 文件响应）。 */
+export function dataExportUrl(): string {
+  return apiUrl('/data/export');
+}
+
+/** #62 `POST /data/import`；`dry_run=true` 只校验不写库。 */
+export function importPortableData(
+  body: { envelope: PortableEnvelope; dry_run?: boolean },
+  opts?: ApiRequestOptions,
+): Promise<ImportReport> {
+  return fetchJson<ImportReport>(apiUrl('/data/import'), postJson(body), opts);
+}
+
+// ============================================================
+// 11d. Wave 10d：全科模拟考试（契约 §20）
+// ============================================================
+
+/** #63 `GET /exam/sets`。 */
+export function examSets(opts?: ApiRequestOptions): Promise<ExamSets> {
+  return fetchJson<ExamSets>(apiUrl('/exam/sets'), {}, opts);
+}
+
+/** #64 `POST /exam/sessions`。 */
+export function createExamSession(sets: Record<string, string>, opts?: ApiRequestOptions): Promise<ExamSession> {
+  return fetchJson<ExamSession>(apiUrl('/exam/sessions'), postJson({ sets }), opts);
+}
+
+/** #65 `GET /exam/sessions/{id}`。 */
+export function examSession(id: string, opts?: ApiRequestOptions): Promise<ExamSession> {
+  return fetchJson<ExamSession>(apiUrl(`/exam/sessions/${enc(id)}`), {}, opts);
+}
+
+/** #66 `POST /exam/sessions/{id}/result`。 */
+export function postExamResult(
+  id: string,
+  body: { module: string; attempt_id: string; band: number; duration_sec: number; approximate?: boolean },
+  opts?: ApiRequestOptions,
+): Promise<ExamSession> {
+  return fetchJson<ExamSession>(apiUrl(`/exam/sessions/${enc(id)}/result`), postJson(body), opts);
+}
+
+/** #67 `POST /exam/sessions/{id}/finish`。 */
+export function finishExam(id: string, opts?: ApiRequestOptions): Promise<ExamSession> {
+  return fetchJson<ExamSession>(apiUrl(`/exam/sessions/${enc(id)}/finish`), { method: 'POST' }, opts);
+}
+
+/** #68 `GET /exam/sessions?limit=`。 */
+export function examSessions(limit = 20, opts?: ApiRequestOptions): Promise<ListResult<ExamSession>> {
+  return fetchJson<ListResult<ExamSession>>(apiUrl(`/exam/sessions${qs({ limit })}`), {}, opts);
+}
+
+// ============================================================
 // 12. 题库生成（契约 §17：§1 行 40–41）
 // ============================================================
 
@@ -895,6 +989,17 @@ export const api = {
   backups,
   createBackup,
   restoreBackup,
+  diagnosticsSummary,
+  diagnosticsEvents,
+  diagnosticsExportUrl,
+  dataExportUrl,
+  importPortableData,
+  examSets,
+  createExamSession,
+  examSession,
+  postExamResult,
+  finishExam,
+  examSessions,
   generateContent,
   contentJob,
   progressSummary,
@@ -910,6 +1015,8 @@ export const api = {
   vocabList,
   removeVocab,
   vocabExportUrl,
+  vocabDue,
+  reviewVocab,
   ttsUrl,
   fetchTtsAudio,
   speakingAudioUrl,

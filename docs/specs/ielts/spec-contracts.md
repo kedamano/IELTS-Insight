@@ -82,6 +82,19 @@
 | 55 | `POST /sparring/sessions/{session_id}/turn` | multipart `audio` 或 form `text` + `duration_sec` | `SparringTurnResult`（§16.3） | 新（Wave 8） |
 | 56 | `POST /sparring/sessions/{session_id}/assess` | – | `SpeakingReport` + `sparring` 块（§16.4）；与 #11 同形状 | 新（Wave 8） |
 | 57 | `POST /sparring/sessions/{session_id}/assess/async` | – | `JobView`（§10.6） | 新（Wave 8） |
+| 39b | `GET /vocab/due?limit=` | `limit` 1–200（默认 20） | `{items: VocabNote[], total}`；到期 = `srs_due_at IS NULL OR <= now`（§19） | Wave 10 |
+| 39c | `POST /vocab/{word}/review` | `{grade: "again"\|"hard"\|"good"\|"easy"}` | `VocabNote`（含 SRS 字段，§19） | Wave 10 |
+| 58 | `GET /diagnostics/summary` | – | `{available, count, bytes, oldest_at, newest_at, by_level}`（§18.1） | Wave 10 |
+| 59 | `GET /diagnostics/events?level=&tag=&limit=&offset=` | `limit` 1–200 | `{items: DiagnosticEvent[], total, truncated}`（§18.1） | Wave 10 |
+| 60 | `GET /diagnostics/export` | – | `application/json` 下载 `ielts-diagnostics.json`（§18.1） | Wave 10 |
+| 61 | `GET /data/export` | – | `application/json` 下载 `ielts-insight-portable-v1.json`（§18.2） | Wave 10 |
+| 62 | `POST /data/import` | `{envelope, dry_run?: bool}` | `ImportReport`（§18.2）；校验失败 400 且库不变 | Wave 10 |
+| 63 | `GET /exam/sets` | – | `{listening: SetMeta[], reading: SetMeta[], writing: SetMeta[], speaking: SetMeta[]}`（§20） | Wave 10 |
+| 64 | `POST /exam/sessions` | `{sets: {listening, reading, writing, speaking}}` | `ExamSession`（§20） | Wave 10 |
+| 65 | `GET /exam/sessions/{id}` | – | `ExamSession`（含 `results`、`overall_band?`，§20） | Wave 10 |
+| 66 | `POST /exam/sessions/{id}/result` | `{module, attempt_id, band, duration_sec}` | `ExamSession`；同模块重复 409 | Wave 10 |
+| 67 | `POST /exam/sessions/{id}/finish` | – | `{overall_band, bands, attempt_ids, duration_sec, finished_at, approximate}`；缺科 409 | Wave 10 |
+| 68 | `GET /exam/sessions?limit=` | `limit` 1–50 | `{items: ExamSession[]}` | Wave 10 |
 
 **删除**：`/payment/order`、`/payment/verify`、`/scenes*`、`/sentence-parse/{scene_id}/{seq}`、`/stt`（并入口语 turn，但仍保留 `POST /stt` 供内部复用——决策：保留 `POST /stt`，前端不再直接调）、`/score`（被 `/speaking/.../assess` 取代；`score_service` 内部函数保留供发音近似分计算）、`/learning-stats`、`/achievements`、`/wrong-records*`（由 `/review/errors` 取代）、`/wordbook*`（由 `/vocab*` 取代）。
 
@@ -284,11 +297,19 @@ CREATE TABLE review_items(id TEXT PRIMARY KEY, module TEXT, item_ref TEXT, quest
   error_type TEXT, quote TEXT, detail_zh TEXT, status TEXT DEFAULT 'open',
   first_seen_at TEXT, last_seen_at TEXT, seen_count INTEGER DEFAULT 1, resolved_at TEXT, source_attempt_id TEXT);
 CREATE TABLE vocab(word TEXT PRIMARY KEY, context TEXT, source_module TEXT, source_ref TEXT,
-  note_zh TEXT, tags TEXT, created_at TEXT, phonetics_json TEXT);
+  note_zh TEXT, tags TEXT, created_at TEXT, phonetics_json TEXT,
+  srs_stage INTEGER NOT NULL DEFAULT 0, srs_due_at TEXT, srs_last_review_at TEXT,
+  srs_reps INTEGER NOT NULL DEFAULT 0, srs_lapses INTEGER NOT NULL DEFAULT 0,
+  srs_ease REAL NOT NULL DEFAULT 2.5);       -- Wave 10 迁移 v5（§19）
+CREATE INDEX IF NOT EXISTS idx_vocab_due ON vocab(srs_due_at);
 CREATE TABLE practice_minutes(date TEXT PRIMARY KEY, minutes REAL, attempts INTEGER);
 CREATE TABLE plan_tasks(id TEXT PRIMARY KEY, date TEXT, module TEXT, set_ref TEXT,
   reason_zh TEXT, done INTEGER DEFAULT 0, created_at TEXT);
 CREATE TABLE settings(id INTEGER PRIMARY KEY CHECK (id=1), json TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE exam_sessions(id TEXT PRIMARY KEY, started_at TEXT, finished_at TEXT,
+  sets_json TEXT NOT NULL, results_json TEXT NOT NULL DEFAULT '{}', overall_band REAL,
+  total_duration_sec REAL, status TEXT NOT NULL DEFAULT 'in_progress', approximate INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_exam_started ON exam_sessions(started_at);  -- Wave 10 迁移 v6（§20）
 ```
 约定：`attempts` 是唯一的练习事实表（修复 AC-G2）；`band_sub_json` 存各维 band；`raw_json` 存完整模块报告。
 所有写入必须走 `backend/app/db/store.py` 里的事务型函数，路由不写裸 SQL。
@@ -445,9 +466,12 @@ hero 与 cool 面上的次要文字样机用 `opacity:.62`（白字 3.24:1、亮
 断点：`<sm` 全部 `span 6`（单列）；`sm~lg` hero/solid/warm/分项 用 `span 6`，三块 `plain` 用 `span 2`（一行放得下）；
 `≥xl` 才是上表的完整 6 列形态。
 
-**诚实条款（覆盖样机文案）**：样机里「生词本 214 · 已掌握 96 · 待复习 41」的**掌握/复习状态后端不存在**
-（`vocab` 表只有 `word/context/source_*/note_zh/tags/created_at/phonetics_json`，见 §5），
+**诚实条款（覆盖样机文案）**：样机里「生词本 214 · 已掌握 96 · 待复习 41」的**掌握/复习状态在 Wave 1–9 不存在**
+（`vocab` 表当时只有 `word/context/source_*/note_zh/tags/created_at/phonetics_json`，见 §5），
 落地时该块提示改成 `近 7 天新增 N`；不许为了对齐样机而造字段。
+**Wave 10 补丁（§19）**：后端确有 `srs_stage/srs_due_at/...` 字段后，这条诚实条款**继续有效**——
+报告屏仍只显示「近 7 天新增 N」；SRS 状态只在生词本屏「待复习」标签里按真实到期日呈现，
+不把「已掌握 / 待复习」两个数字搬回报告屏充当样机读数。
 `by_module` 缺某科数据（该科近 8 周没做过客观题）时**整块不渲染**该磁贴，不显示 `—`、更不显示 0%。
 页头右上「整体 +N.N」pill 用 `progress.summary.delta_vs_previous` 四科均值的差，四科不足两科时不显示。
 
@@ -2064,3 +2088,76 @@ reading ✅（4→5，产物 914 词声明=实际、13 题、4 题型）；
   仓库题库目录 + 重建 manifest + 跑校验。一条命令把 speaking 从 22 扩到 40+。
 - 装载器补强：`target_band` 必须数值（字符串 `"6.5"` 原样放行是漏洞）。
 - 校验脚本补强：`bands` 排序只收数值型，str/float 混合不再 `TypeError` 崩溃。
+
+---
+
+## 18. Wave 10：诊断、数据可携带、SRS、模考（参考 IELTS-practice）
+
+### 18.1 结构化诊断事件（不读日志文件）
+
+§15.3 第 5 条「日志文件不许被任何端点读回前端」**继续有效**：`app.log` 可以含路径与异常类型名，
+诊断面板不展示它。实现是在 `faultlog.emit()` 写盘的同时，把**同一条已脱敏消息**再记一份到
+`services/diagnostics.py` 的**进程内环形缓冲**（`deque(maxlen=2000)`，`_LOCK` 同一个锁；超过
+约 2 MiB 或 7 天按最旧淘汰），并对 UI 再做一次路径/异常类型名清洗：
+
+- `DiagnosticEvent = {id, at, level, tag, message}`；`id = "evt_" + sha1(at|tag|message|seq)[:10]`，
+  `seq` 是本次运行的单调序号（同秒同文案也能各自有编号，便于按 id 引用）。
+- `level ∈ {INFO, WARNING, ERROR}`；`tag` 沿用 `[Startup]/[AI]/[STT]/[Job]...` 原值。
+- `message` 必须经 `faultlog.redact()` 且把 `C:\...` / `/.../` 形态替换为 `[路径已省略]`、
+  `XxxError` 形态替换为 `[异常类型已省略]`。原始文本仍只在 `app.log` 里。
+- `GET /diagnostics/summary` → `{available: true, count, bytes, oldest_at, newest_at, by_level}`。
+- `GET /diagnostics/events` → `{items, total, truncated}`；`level`/`tag` 过滤，`limit` 1–200。
+- `GET /diagnostics/export` → 下载 JSON `{format:"ielts-diagnostics", version:1, exported_at,
+  app_version, events:[...]}`，不含答案、不含路径。
+- 面板在设置屏，与「数据与备份」同组；文案必须说明「本次运行期间的诊断事件，重启后清空」。
+- 端点路径**不得含 `log`**，`test_faultlog.py::test_没有任何端点把日志读回前端` 必须继续绿。
+
+### 18.2 可移植 JSON 导出/导入
+
+- `GET /data/export` 下载 `{format:"ielts-insight-portable", version:1, exported_at,
+  app_version, schema_version, tables:{<table>: [row,...]}, checksum}`，`Content-Disposition:
+  attachment; filename="ielts-insight-portable-v1.json"`。
+  - 表清单：`sets, sets_meta, attempts, attempt_items, speaking_turns, speaking_sessions,
+    jobs, review_items, vocab, practice_minutes, plan_tasks, settings, drafts, sparring_sessions,
+    exam_sessions`；`settings.json` 内 `ai_key` 一律置空（复用 `store.PRIVATE_SETTING_KEYS`）。
+  - `checksum = sha256(json.dumps(tables, sort_keys=True, ensure_ascii=False, separators=(',',':')))`。
+- `POST /data/import` body `{envelope: <上面的对象>, dry_run?: false}`，按顺序校验：
+  1. `format`/`version` 不符 → 400 `validation_failed`；
+  2. `checksum` 不符 → 400 `checksum_mismatch`；
+  3. `schema_version > 本机 SCHEMA_VERSION` → 400 `schema_version_too_new`；
+  4. 表未知或行不是对象 → 400 `validation_failed`。
+  `dry_run=true` 只返回 `ImportReport` 不写库。真导入：先 `backup.snapshot(tag="pre-restore")`，
+  再 `PRAGMA foreign_keys=OFF` → 单事务逐表 `DELETE`+参数化 `INSERT`（列取 `PRAGMA table_info`
+  与行键交集）→ `COMMIT` → `foreign_keys=ON` → `store.reset_schema_state()`。任一异常回滚，
+  `detail` 为中文且不含路径。返回 `ImportReport = {tables:{<t>:n}, total_rows, snapshot}`
+  （`snapshot` 为安全副本名或 null）。
+- 前端在「数据与备份」卡加两个动作：`<a href={dataExportUrl()} download>` 与「从 JSON 导入」
+  （`<input type=file accept="application/json">` → `file.text()` → `importPortableData`）；
+  破坏性导入走 Modal 确认，文案须说明「当前进度会被覆盖」与「先留恢复前副本」。
+
+### 18.3 生词本 SRS（迁移 v5）
+
+- `SCHEMA_VERSION = 5`；`migrations.py` 追加 `Step(5, "生词本间隔复习字段 + 到期索引", fn)`，
+  用 `has_column` 守卫逐列 `ALTER TABLE vocab ADD COLUMN ...`，并建 `idx_vocab_due`；
+  `schema.sql` 同步列定义（新库直接有），历史行的 `srs_due_at IS NULL` 视为**立即到期**。
+- `store._vocab_row()` 暴露 `srs_stage/srs_due_at/srs_last_review_at/srs_reps/srs_lapses/srs_ease`；
+  `add_vocab()` upsert 用 `COALESCE` 保护这些字段不被空值覆盖（与 `context/tags` 同规则）。
+- 阶段间隔（天）：`[0,1,3,7,15,30,60,120]`，超过末档仍用 120。
+  `again` → stage=0、due=now、lapses+1；`hard` → stage 不变、due=now+max(1, interval/2)、ease-0.15（≥1.3）；
+  `good` → stage+1、due=now+interval(stage+1)；`easy` → stage+2、due=now+interval(stage+2)、ease+0.15（≤3.0）；
+  每次 `reps+1`，`last_review_at=now`。所有时间 UTC ISO8601。
+- 前端生词本屏加「全部 / 待复习」标签（不新增导航项）；待复习标签显示 `GET /vocab/due` 队列，
+  单词卡先隐藏释义，点击「显示答案」后给四档按钮，评分后自动进入下一词。
+  课业报告屏文案不动（§8.2 诚实条款）。
+
+### 18.4 全科模拟考试（迁移 v6）
+
+- `SCHEMA_VERSION = 6`；`Step(6, "模考会话表 + 索引", fn)` 建 `exam_sessions`（§5）。
+- 四科照常调用各自 attempt 端点，各自落 `attempts`；模考只记录 `attempt_id → band/duration`。
+  `exam_sessions.results_json = {"listening": {attempt_id, band, duration_sec}, ...}`。
+- `overall_band = clampBand(mean(四科 band))`；任一科 `approximate=true` 时
+  `exam_sessions.approximate=1` 且 UI 标「含近似分」——不许伪装成精确总分。
+- `POST /exam/sessions/{id}/result` 同模块重复 → 409 `conflict`；`finish` 缺科 → 409 且 `detail`
+  列出缺失模块中文名。会话进度存 `results_json`，刷新/重开可接回（同 §16.5 的「不新增导航项」）。
+- 前端在概览屏加「日常 / 模考」标签（与口语陪练同款），模考屏负责选题 → 逐科练习 → 汇总，
+  不改动四科既有面板的判分与落库路径。

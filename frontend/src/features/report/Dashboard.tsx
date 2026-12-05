@@ -21,6 +21,7 @@ import {
   type Module,
   type TrendPoint,
 } from '../../types/ielts';
+import ExamPanel from '../exam/ExamPanel';
 import { PlanList } from './PlanList';
 import { bandGapHint, examCountdown, formatDateTime, formatMinutes, safeNumber } from './format';
 
@@ -29,6 +30,8 @@ const TREND_DAYS = 90;
 
 export interface DashboardProps {
   className?: string;
+  /** §20：外壳已探测就绪时透传给模考里的四科面板（AC-G1）。 */
+  ready?: boolean;
   /**
    * 异步批改队列的读数（契约 §8.3「第二处可见」）。由 App 把它自己那份 `useGradingJobs`
    * 传下来 —— 本屏不许再订阅一次，更不许为这块磁贴加请求。
@@ -54,8 +57,10 @@ export interface GradingTileSource {
  * 分数显示只走 band（0–9），`current[module]` 为 null 时由 `ScoreBand` 渲染「尚无数据」，
  * 任何缺失数值都经 `format.ts` 兜底，页面上不可能出现 NaN（AC-P3）。
  */
-export function Dashboard({ className, grading }: DashboardProps) {
+export function Dashboard({ className, grading, ready }: DashboardProps) {
   const [refreshKey, setRefreshKey] = useState(0);
+  /** §20：不新增导航项，日常 / 模考在同一屏切换（与口语陪练同款）。 */
+  const [mode, setMode] = useState<'daily' | 'exam'>('daily');
 
   const summary = useApi((options) => progressSummary(options), [refreshKey]);
   const plan = useApi((options) => planToday(options), [refreshKey]);
@@ -109,8 +114,47 @@ export function Dashboard({ className, grading }: DashboardProps) {
   const tileCount =
     Number(weakest != null) + Number(deltaCopy != null && lead != null) + Number(planTasks.length > 0) + Number(gradingTile != null);
 
+  const modeTabs = (
+    <div role="group" aria-label="概览模式" className="flex flex-wrap items-center gap-1">
+      {([
+        ['daily', '日常练习'],
+        ['exam', '全科模考'],
+      ] as const).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={mode === id}
+          onClick={() => setMode(id)}
+          className={cx(
+            'rounded-card border px-2.5 py-1 text-xs font-medium transition-colors',
+            mode === id
+              ? 'border-accent bg-accent-soft text-accent'
+              : 'border-rule bg-transparent text-ink-secondary hover:text-ink',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (mode === 'exam') {
+    return (
+      <div className={cx('flex flex-col gap-4', className)}>
+        {modeTabs}
+        <ExamPanel
+          ready={ready}
+          onAttemptRecorded={() => {
+            setRefreshKey((key) => key + 1);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className={cx('flex flex-col gap-4', className)}>
+      {modeTabs}
       {error ? (
         <Toast tone="danger">{error}</Toast>
       ) : null}

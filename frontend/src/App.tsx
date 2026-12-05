@@ -242,7 +242,7 @@ export default function App() {
             /* 契约 §15.1：一屏抛错不许全站白屏。外层 div 按 view 加 key，边界随之复位，
                所以坏屏切到别的导航项就能继续用，不必重启应用。 */
             <ErrorBoundary scope="view">
-              {renderView(view, setView, backend.health?.storage.state === 'readonly', backend.refreshHealth, grading)}
+              {renderView(view, setView, backend.health?.storage.state === 'readonly', backend.refreshHealth, grading, backend.ready)}
             </ErrorBoundary>
           )}
         </div>
@@ -442,6 +442,7 @@ function renderView(
   storageReadonly = false,
   refreshHealth?: () => void,
   grading?: GradingTileSource,
+  ready?: boolean,
 ): ReactNode {
   // 懒加载占位：切换屏幕时显示轻量骨架，避免白屏
   const fallback = (
@@ -451,7 +452,7 @@ function renderView(
   );
   switch (view) {
     case 'overview':
-      return <Dashboard grading={grading} />;
+      return <Dashboard grading={grading} ready={ready} />;
     case 'speaking':
       return <Suspense fallback={fallback}><SpeakingPanel /></Suspense>;
     case 'listening':

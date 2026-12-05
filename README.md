@@ -12,7 +12,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.139-009485?style=flat-square&logo=fastapi&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![tests](https://img.shields.io/badge/tests-1055%20passed-brightgreen?style=flat-square)
+![tests](https://img.shields.io/badge/tests-1112%20passed-brightgreen?style=flat-square)
 ![ci](https://img.shields.io/badge/CI-GitHub%20Actions-blue?style=flat-square)
 ![offline](https://img.shields.io/badge/works_offline-yes-green?style=flat-square)
 ![telemetry](https://img.shields.io/badge/telemetry-none-blue?style=flat-square)
@@ -67,7 +67,7 @@
 
 ## 界面一览
 
-| 阅读：800–950 词原创篇章 · 13 题限时 · 断点续做与段落定位 | 写作：四维批改 + 逐句证据 + 句子升级 |
+| 阅读：800–950 词原创篇章 · 13 题限时 · 可调栏宽与字号 · 底部答题卡 | 写作：四维批改 + 逐句证据 + 句子升级 |
 | --- | --- |
 | ![阅读练习](docs/assets/screenshots/reading-light.png) | ![写作批改](docs/assets/screenshots/writing-feedback-light.png) |
 | **浅色 · 概览**：顶部三块关键指标磁贴，往下是目标 Band、倒计时、四科当前分与迷你趋势 | **深色 · 概览**：同一屏的夜航配色 |
@@ -79,6 +79,11 @@
 命中不唯一时那颗「定位」按钮按设计禁用）：草稿**不再只躺在浏览器里** —— 每次自动保存都会同时
 写一份进本机学习库的 `drafts` 表，WebView2 的 profile 被系统清理或重装之后仍能恢复；
 写不进那份副本时界面会当场说明「草稿目前只存在本机浏览器里」，不会静默退回单副本（契约 §14.5）。
+
+阅读做题页这一版继续向机考阅读靠拢：原文与题目之间可拖动分隔条调宽窄（聚焦后也可用 ←/→），
+右上「显示设置」能切原文字号（小/中/大/特大）并记住选择；题单按题型分组，每题可加书签待回看；
+底部答题卡把全部题号排成一行，直接显示已答/标记状态，点题号会跳转并聚焦到作答控件。
+未答完点提交时，确认条除了「仍然提交」还提供「去看第 N 题」，不再只有劝退一条路。
 
 报告摘要区**没有一块磁贴是占位假数**：某科近 8 周没有作答就不渲染那一块（而不是显示 0%），
 分差不足两次就不给「整体 ±0.0」的结论，生词本只有 `created_at` 所以提示老实写成「近 7 天新增」。
@@ -119,6 +124,18 @@
 （追问回落 + 本地近似评分，界面逐条标注降级）；**不抄真题**（话题、开场白、预置追问全部本项目自写）。
 契约见 [spec-contracts.md §16](docs/specs/ielts/spec-contracts.md)，验收标准见
 [spec-product.md FR-S7](docs/specs/ielts/spec-product.md)。
+
+## Wave 10：参考 IELTS-practice 的四项补强
+
+| 补强 | 做法 | 边界 |
+| --- | --- | --- |
+| **生词本间隔复习** | 生词本屏切「待复习」，简化 SM-2 四档（忘了 / 勉强 / 记得 / 很简单）排下次见面时间；历史词立即到期 | 不新增导航项；报告屏仍只显示「近 7 天新增」，不把 SRS 状态当成样机里的假读数 |
+| **错误与诊断** | 设置屏按事件 id 查故障、筛级别、导出脱敏 JSON | **不读 `app.log`**（契约 §15.3 第 5 条）：那是另记的 UI 安全副本，重启清空 |
+| **可移植 JSON** | 备份卡加「导出可移植 JSON / 从 JSON 导入」，带 `sha256` 校验与 `dry_run` 报数 | AI 密钥永不导出；真导入前必留 `pre-restore` 快照，失败回滚 |
+| **全科模考** | 概览屏切「全科模考」，把听力模拟卷 + 阅读 + 写作 + 口语串成一场，四科照常落库后按 0.5 夹紧算总分 | 不新增导航项；任一科近似分则总分标「含近似分」；会话 id 落本机，刷新可接回 |
+
+契约见 [spec-contracts.md §18–§20](docs/specs/ielts/spec-contracts.md)，验收标准见
+[spec-product.md FR-D / FR-V4 / FR-EX](docs/specs/ielts/spec-product.md)。
 
 ## AI 批改为什么是异步的
 
@@ -250,8 +267,8 @@ cd backend ; .\venv\Scripts\python.exe tools\validate_ielts_data.py
 | 门 | 当前状态 |
 | --- | --- |
 | `npx tsc -b` | 无错误 |
-| 前端 `cd frontend ; npm test` | **49 个文件 / 499 个用例全通过**（vitest + jsdom + msw 契约测试） |
-| 后端 `cd backend ; .\venv\Scripts\python.exe -m pytest` | **556 个用例全通过**（约 62s） |
+| 前端 `cd frontend ; npm test` | **54 个文件 / 526 个用例全通过**（vitest + jsdom + msw 契约测试） |
+| 后端 `cd backend ; .\venv\Scripts\python.exe -m pytest` | **586 个用例全通过**（约 73s） |
 | 真浏览器实跑 | 四科 + 听力模拟卷 16 项断言全过（隔离栈，见 [spec-contracts.md §16.6](docs/specs/ielts/spec-contracts.md)） |
 
 后端测试通过 `IELTS_DB_PATH` / `IELTS_TTS_CACHE_DIR` / `IELTS_ONLINE` 指向临时目录与离线模式，**绝不写**真实本地库（CONSTITUTION §6）；故障日志默认落在 DB 同目录的 `logs/`，所以它跟着临时库一起进 tmp，不需要单独配置。真实 LLM 质量测试标 `@pytest.mark.integration`，默认跳过，需 `RUN_INTEGRATION=1`。`pyinstaller_entry.py` 只是打包入口，测试进程不经过它。

@@ -11,6 +11,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '../../test/testUtils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { server } from '../../test/mocks/server';
+import { API_BASE } from '../../services/api';
 import { createDataHandlers, snapshotFixture, MOCK_BACKUP_DIR } from './testHandlers';
 import BackupPanel from './BackupPanel';
 
@@ -191,5 +192,35 @@ describe('数据与备份（§14.8）', () => {
     expect(document.body.textContent).toContain('学习库当前只能读');
     // 禁用 ≠ 藏起来：用户仍要能找到出口，所以按钮还在 DOM 里
     expect(ctx.rows()).toHaveLength(1);
+  });
+
+  it('导出可移植 JSON 是文件下载；导入先 dry_run 报数，确认后才真写（§18.2）', async () => {
+    const ctx = open();
+    const link = screen.getByRole('link', { name: '导出可移植 JSON' });
+    expect(link.getAttribute('href')).toBe(`${API_BASE}/data/export`);
+    expect(link.getAttribute('download')).toBe('ielts-insight-portable-v1.json');
+
+    const payload = JSON.stringify({
+      format: 'ielts-insight-portable',
+      version: 1,
+      tables: { attempts: [{ id: 'att_x' }] },
+    });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File([payload], 'backup.json', { type: 'application/json' })] } });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/当前进度会被这份文件覆盖/)).toBeTruthy();
+    expect(within(dialog).getByText(/练习记录 1 行/)).toBeTruthy();
+    expect(ctx.importCalls).toEqual([{ dry_run: true, tables: ['attempts'] }]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认导入' }));
+    await waitFor(() => {
+      expect(ctx.importCalls).toEqual([
+        { dry_run: true, tables: ['attempts'] },
+        { dry_run: false, tables: ['attempts'] },
+      ]);
+    });
+    expect(await screen.findByText(/已导入 1 行数据/)).toBeTruthy();
+    expect(ctx.rows().some((row) => row.tag === 'pre-restore')).toBe(true);
   });
 });

@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS review_items(
   source_attempt_id TEXT
 );
 
--- 生词本（FR-V1）
+-- 生词本（FR-V1；Wave 10 加 SRS 字段，契约 §19）
 CREATE TABLE IF NOT EXISTS vocab(
   word TEXT PRIMARY KEY,
   context TEXT,
@@ -124,8 +124,29 @@ CREATE TABLE IF NOT EXISTS vocab(
   note_zh TEXT,
   tags TEXT,
   created_at TEXT,
-  phonetics_json TEXT
+  phonetics_json TEXT,
+  srs_stage INTEGER NOT NULL DEFAULT 0,
+  srs_due_at TEXT,
+  srs_last_review_at TEXT,
+  srs_reps INTEGER NOT NULL DEFAULT 0,
+  srs_lapses INTEGER NOT NULL DEFAULT 0,
+  srs_ease REAL NOT NULL DEFAULT 2.5
 );
+CREATE INDEX IF NOT EXISTS idx_vocab_due ON vocab(srs_due_at);
+
+-- 全科模考会话（契约 §20，Wave 10）
+CREATE TABLE IF NOT EXISTS exam_sessions(
+  id TEXT PRIMARY KEY,
+  started_at TEXT,
+  finished_at TEXT,
+  sets_json TEXT NOT NULL,
+  results_json TEXT NOT NULL DEFAULT '{}',
+  overall_band REAL,
+  total_duration_sec REAL,
+  status TEXT NOT NULL DEFAULT 'in_progress',
+  approximate INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_exam_started ON exam_sessions(started_at);
 
 CREATE TABLE IF NOT EXISTS practice_minutes(
   date TEXT PRIMARY KEY,

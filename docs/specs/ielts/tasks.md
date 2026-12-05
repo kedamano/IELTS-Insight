@@ -341,3 +341,65 @@ network_error 且日志毫无指向性。修法为进程内消毒 + 复刻炸点
 **真跑结果**：`bulk-gen.sh speaking 20` —— 首轮 5 套里 2 套合格入库（22→24），
 3 套被校验拒收（字符串 band / 连字符 id），后续轮次继续补足目标。
 **这正说明「校验器是第二道闸」的价值：不合格产物不会进仓库题库。**
+
+---
+
+## Wave 10（2026-12-05）：参考 IELTS-practice 的四项补强
+
+用户点名四件都做：生词本 SRS、应用内错误与诊断、可移植 JSON 导出/导入、全科模拟考试。
+按 SDD 先改 `spec-product.md`（FR-D / FR-V4 / FR-EX）与 `spec-contracts.md`（端点表
+#39b–#39c、#58–#68，§18.1–§18.4，§5 结构），再实现；`SCHEMA_VERSION` 从 4 抬到 6。
+
+### ① 应用内错误与诊断（契约 §18.1）
+- **墙**：§15.3 第 5 条禁止把 `app.log` 读回前端（`test_faultlog.py` 扫描所有含 `log` 的端点）。
+  实现是在 `faultlog.emit()` 落盘的同时，把同一条已脱敏消息记进 `services/diagnostics.py`
+  的进程内环形缓冲（2000 条 / 2 MiB / 7 天），再做一次路径与异常类型名清洗。
+  端点路径为 `/diagnostics/*`，**不含 `log`**，那道墙继续绿。
+- 落点：`api/diagnostics.py` + `services/diagnostics.py`；设置屏 `DiagnosticsPanel.tsx`
+  （级别筛选、事件 id、导出 JSON、如实说明「重启后清空」）。
+- 判据：`test_diagnostics_api.py` 6 例 + `DiagnosticsPanel.test.tsx` 4 例。
+
+### ② 可移植 JSON 导出/导入（契约 §18.2）
+- `services/portability.py` + `api/data.py`：导出固定表白名单 + `sha256` 校验和；
+  导入先校验格式/校验和/结构版本，`dry_run` 只报数；真导入先拍 `pre-restore` 快照，
+  单事务覆盖，失败回滚。`settings.ai_key` 永远不导出。
+- 前端 `BackupPanel.tsx` 加「导出可移植 JSON」`<a href download>` 与「从 JSON 导入」
+  （先 dry_run 报数 → Modal 确认 → 真写），表名翻中文。
+- 判据：`test_portability_api.py` 6 例 + `BackupPanel.test.tsx` 新增 1 例。
+
+### ③ 生词本 SRS（契约 §19，迁移 v5）
+- `schema.sql` / `migrations.py` Step(5) / `store.py`：`vocab` 加 6 个 SRS 字段与到期索引；
+  `_vocab_row` 暴露、`add_vocab` 的 upsert 用 COALESCE 保护它们；`list_due_vocab` /
+  `review_vocab` 实现简化 SM-2（interval `[0,1,3,7,15,30,60,120]` 天，四档 again/hard/good/easy）。
+- `api/vocab.py` 加 `GET /vocab/due` 与 `POST /vocab/{word}/review`；前端新增
+  `VocabReview.tsx`，生词本屏以「全部词条 / 待复习」标签切换（**不新增导航项**），
+  卡片先藏释义，四档评分后自动进下一词。
+- §8.2 诚实条款补丁：报告屏仍只显示「近 7 天新增」，不把「已掌握/待复习」搬回去当样机读数。
+- 判据：`test_vocab_srs.py` 8 例 + `VocabBook.test.tsx` 新增 2 例。
+
+### ④ 全科模拟考试（契约 §20，迁移 v6）
+- `exam_sessions` 表只存编排：选的 set、四科各自 attempt/band；四科照常走原判分与落库。
+  `api/exam.py` 提供选题/建会话/记分/汇总/列表；同科重复 409、缺科 finish 409 并列出中文科名；
+  总分 = 四科均值按 0.5 夹紧，任一科近似则标「含近似分」。
+- 前端 `ExamPanel.tsx` 挂在概览屏「日常练习 / 全科模考」标签里（**不新增导航项**），
+  复用 ListeningPanel / ReadingExam / WritingPanel / SpeakingPanel；会话 id 落
+  `localStorage`，刷新可接回。
+- 判据：`test_exam_api.py` 6 例 + `ExamPanel.test.tsx` 2 例。
+
+### 顺手修掉的两个可靠性问题
+1. **主包被静态 import 撑大**：`ExamPanel` 一开始静态引入四科面板，Vite 提示它们从懒加载
+   退回主包，`index.js` 419.73 kB。改为 `React.lazy` + `Suspense`（阅读步骤单独成
+   `ExamReadingStep.tsx` 再懒加载）后 **261.17 kB**，无构建告警。
+2. **`SpeakingPanel` 全量跑偶发红灯**：`RecorderControls` 每次 `recording=true`
+   都调 `onMicRecovered`（清 micError），慢机器上首录的 effect 可能在故障回调之后才 flush，
+   把刚出现的「录音中断」抹掉。改成只在「真的出过错 → 后来录成了」（`hadMicErrorRef`）时
+   通知恢复。连跑两轮全量测试均绿。
+
+### 质量门（本轮实跑）
+- `npx tsc -b`：通过；`npm run build`：通过（无告警）。
+- `npm test`：**51 文件 / 508 用例全过**（连跑两轮）。
+- `python -m pytest`：**586 用例全过**。
+- 真引擎冒烟（隔离库 + `:8799`）：`/health`、`/diagnostics/*`、`/vocab/due`、
+  `/exam/sets` → 建会话 → 记四科分 → 汇总（总分 6.5）、`/data/export` 全走通。
+- 未做真浏览器 E2E：四科面板本轮未改判分逻辑，但模考编排与生词复习是新交互，需另跑一次
+  实际点击（CONSTITUTION §7-5：单测全绿不等于能用）。

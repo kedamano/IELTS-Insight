@@ -78,6 +78,12 @@ export default function RecorderControls({
   /** 闸门用 ref（同步）：Countdown 到点与录音器到点可能在同一批次各触发一次，state 还来不及更新 */
   const limitGateRef = useRef(false);
   const submittedRef = useRef(false);
+  /**
+   * §15.6：只在「真的出过错 → 后来又录成了」时通知上层清错误。
+   * 以前每次 `recording=true` 都通知，慢机器上首录的 effect 会在故障回调之后才 flush，
+   * 把刚冒出来的「录音中断」当场抹掉（全量测试下偶发红灯）。
+   */
+  const hadMicErrorRef = useRef(false);
 
   const secondsLimit = typeof maxDurationMs === 'number' && maxDurationMs > 0 ? Math.round(maxDurationMs / 1000) : 0;
 
@@ -110,8 +116,15 @@ export default function RecorderControls({
   });
 
   useEffect(() => {
-    if (recorder.recording) onMicRecovered?.();
-  }, [recorder.recording, onMicRecovered]);
+    if (recorder.error) {
+      hadMicErrorRef.current = true;
+      return;
+    }
+    if (recorder.recording && hadMicErrorRef.current) {
+      hadMicErrorRef.current = false;
+      onMicRecovered?.();
+    }
+  }, [recorder.recording, recorder.error, onMicRecovered]);
 
   const startAgain = () => {
     limitGateRef.current = false;

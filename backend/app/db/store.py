@@ -42,7 +42,7 @@ NEW_MARKER_TABLE = "attempts"
 # 新库的结构版本（契约 §14.2：唯一真源）。库内真相是 `PRAGMA user_version`。
 # 改动结构 = 在这里抬高一格 **并且** 往 app/db/migrations.py 追加同号的步骤；
 # 只改常量不加步骤会被 validate_chain 拒绝启动（那等于假装升级完成）。
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 6
 
 PRIVATE_SETTING_KEYS = frozenset({"ai_key"})
 
@@ -1565,6 +1565,13 @@ def _vocab_row(row: sqlite3.Row) -> dict[str, Any]:
         "note_zh": row["note_zh"],
         "tags": _load_json(row["tags"], []),
         "created_at": row["created_at"],
+        # Wave 10 / §19：旧库迁移后这些列一定有默认值，直接读即可。
+        "srs_stage": row["srs_stage"] if "srs_stage" in row.keys() else 0,
+        "srs_due_at": row["srs_due_at"] if "srs_due_at" in row.keys() else None,
+        "srs_last_review_at": row["srs_last_review_at"] if "srs_last_review_at" in row.keys() else None,
+        "srs_reps": row["srs_reps"] if "srs_reps" in row.keys() else 0,
+        "srs_lapses": row["srs_lapses"] if "srs_lapses" in row.keys() else 0,
+        "srs_ease": row["srs_ease"] if "srs_ease" in row.keys() else 2.5,
     }
     phonetics = _load_json(row["phonetics_json"], {})
     if isinstance(phonetics, dict):
@@ -1597,7 +1604,13 @@ def add_vocab(
             "note_zh = COALESCE(NULLIF(excluded.note_zh, ''), vocab.note_zh), "
             "tags = CASE WHEN excluded.tags NOT IN ('[]', '') THEN excluded.tags ELSE vocab.tags END, "
             "phonetics_json = CASE WHEN excluded.phonetics_json NOT IN ('{}', '') "
-            "THEN excluded.phonetics_json ELSE vocab.phonetics_json END",
+            "THEN excluded.phonetics_json ELSE vocab.phonetics_json END, "
+            "srs_stage = CASE WHEN excluded.srs_stage != 0 THEN excluded.srs_stage ELSE vocab.srs_stage END, "
+            "srs_due_at = COALESCE(excluded.srs_due_at, vocab.srs_due_at), "
+            "srs_last_review_at = COALESCE(excluded.srs_last_review_at, vocab.srs_last_review_at), "
+            "srs_reps = CASE WHEN excluded.srs_reps != 0 THEN excluded.srs_reps ELSE vocab.srs_reps END, "
+            "srs_lapses = CASE WHEN excluded.srs_lapses != 0 THEN excluded.srs_lapses ELSE vocab.srs_lapses END, "
+            "srs_ease = CASE WHEN excluded.srs_ease != 2.5 THEN excluded.srs_ease ELSE vocab.srs_ease END",
             (
                 key,
                 context or "",
@@ -1640,6 +1653,184 @@ def delete_vocab(word: str) -> bool:
     with tx() as conn:
         cur = conn.execute("DELETE FROM vocab WHERE word = ?", ((word or "").strip().lower(),))
         return cur.rowcount > 0
+
+
+# --- Wave 10 / §19：生词本间隔复习（简化 SM-2） ---
+
+SRS_INTERVAL_DAYS = (0, 1, 3, 7, 15, 30, 60, 120)
+GRADES = ("again", "hard", "good", "easy")
+
+
+def _srs_interval(stage: int) -> int:
+    index = max(0, min(stage, len(SRS_INTERVAL_DAYS) - 1))
+    return SRS_INTERVAL_DAYS[index]
+
+
+def list_due_vocab(limit: int = 20) -> list[dict[str, Any]]:
+    """到期队列：`srs_due_at IS NULL` 的历史词立即到期，按到期日从早到晚。"""
+    conn = connect()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM vocab WHERE srs_due_at IS NULL OR srs_due_at <= ? "
+            "ORDER BY COALESCE(srs_due_at, '') ASC, created_at ASC LIMIT ?",
+            (utc_now_iso(), max(1, min(limit, 200))),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [_vocab_row(r) for r in rows]
+
+
+def review_vocab(word: str, grade: str) -> Optional[dict[str, Any]]:
+    """按四档评分推进一个词的复习计划；未知词返回 None。"""
+    key = (word or "").strip().lower()
+    if grade not in GRADES:
+        raise ValueError("grade 只支持 again / hard / good / easy")
+    now = utc_now_iso()
+    with tx() as conn:
+        row = conn.execute("SELECT * FROM vocab WHERE word = ?", (key,)).fetchone()
+        if row is None:
+            return None
+        stage = int(row["srs_stage"] or 0)
+        ease = float(row["srs_ease"] or 2.5)
+        reps = int(row["srs_reps"] or 0)
+        lapses = int(row["srs_lapses"] or 0)
+
+        if grade == "again":
+            stage = 0
+            due = now
+            lapses += 1
+        elif grade == "hard":
+            interval = max(1, _srs_interval(stage) // 2)
+            due = utc_now_iso(_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(days=interval))
+            ease = max(1.3, ease - 0.15)
+        elif grade == "good":
+            stage = min(stage + 1, len(SRS_INTERVAL_DAYS) - 1)
+            due = utc_now_iso(
+                _dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(days=_srs_interval(stage))
+            )
+        else:  # easy
+            stage = min(stage + 2, len(SRS_INTERVAL_DAYS) - 1)
+            due = utc_now_iso(
+                _dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(days=_srs_interval(stage))
+            )
+            ease = min(3.0, ease + 0.15)
+
+        reps += 1
+        conn.execute(
+            "UPDATE vocab SET srs_stage=?, srs_due_at=?, srs_last_review_at=?, "
+            "srs_reps=?, srs_lapses=?, srs_ease=? WHERE word=?",
+            (stage, due, now, reps, lapses, ease, key),
+        )
+    return get_vocab(key)
+
+
+# ---------------------------------------------------------------------------
+# exam_sessions（§20：全科模考会话，四科 attempt 照常落 attempts）
+# ---------------------------------------------------------------------------
+
+EXAM_MODULES = ("listening", "reading", "writing", "speaking")
+
+
+def new_exam_id() -> str:
+    return f"exam_{uuid.uuid4().hex[:12]}"
+
+
+def _exam_row(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "started_at": row["started_at"],
+        "finished_at": row["finished_at"],
+        "sets": _load_json(row["sets_json"], {}),
+        "results": _load_json(row["results_json"], {}),
+        "overall_band": row["overall_band"],
+        "total_duration_sec": row["total_duration_sec"],
+        "status": row["status"],
+        "approximate": bool(row["approximate"]),
+    }
+
+
+def create_exam_session(sets: dict[str, str]) -> dict[str, Any]:
+    exam_id = new_exam_id()
+    now = utc_now_iso()
+    with tx() as conn:
+        conn.execute(
+            "INSERT INTO exam_sessions (id, started_at, sets_json, results_json, status) "
+            "VALUES (?, ?, ?, '{}', 'in_progress')",
+            (exam_id, now, json.dumps(sets, ensure_ascii=False)),
+        )
+    return get_exam_session(exam_id)  # type: ignore[return-value]
+
+
+def get_exam_session(exam_id: str) -> Optional[dict[str, Any]]:
+    conn = connect()
+    try:
+        row = conn.execute("SELECT * FROM exam_sessions WHERE id = ?", (exam_id,)).fetchone()
+    finally:
+        conn.close()
+    return _exam_row(row) if row else None
+
+
+def list_exam_sessions(limit: int = 20) -> list[dict[str, Any]]:
+    conn = connect()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM exam_sessions ORDER BY started_at DESC LIMIT ?",
+            (max(1, min(limit, 50)),),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [_exam_row(r) for r in rows]
+
+
+def record_exam_result(
+    exam_id: str,
+    module: str,
+    attempt_id: str,
+    band: float,
+    duration_sec: float,
+    approximate: bool = False,
+) -> Optional[dict[str, Any]]:
+    session = get_exam_session(exam_id)
+    if session is None:
+        return None
+    results = dict(session["results"])
+    results[module] = {
+        "attempt_id": attempt_id,
+        "band": float(band),
+        "duration_sec": float(duration_sec or 0),
+        "approximate": bool(approximate),
+    }
+    with tx() as conn:
+        conn.execute(
+            "UPDATE exam_sessions SET results_json = ?, approximate = ? WHERE id = ?",
+            (
+                json.dumps(results, ensure_ascii=False),
+                1 if any(v.get("approximate") for v in results.values()) else 0,
+                exam_id,
+            ),
+        )
+    return get_exam_session(exam_id)
+
+
+def finish_exam(exam_id: str) -> Optional[dict[str, Any]]:
+    """四科齐了才算总分：平均后按 0.5 夹紧，近似分如实标出来。"""
+    session = get_exam_session(exam_id)
+    if session is None:
+        return None
+    results = session["results"]
+    missing = [m for m in EXAM_MODULES if m not in results]
+    if missing:
+        return {"missing": missing}
+    bands = [float(results[m]["band"]) for m in EXAM_MODULES]
+    overall = min(9.0, max(0.0, round((sum(bands) / len(bands)) * 2) / 2))
+    duration = sum(float(results[m].get("duration_sec") or 0) for m in EXAM_MODULES)
+    now = utc_now_iso()
+    with tx() as conn:
+        conn.execute(
+            "UPDATE exam_sessions SET status='finished', finished_at=?, overall_band=?, total_duration_sec=? WHERE id=?",
+            (now, overall, duration, exam_id),
+        )
+    return get_exam_session(exam_id)
 
 
 # ---------------------------------------------------------------------------

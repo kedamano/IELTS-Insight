@@ -718,6 +718,19 @@ export const vocabHandlers = [
 
   http.delete(`${API_BASE}/vocab/:word`, () => ok({ deleted: true })),
 
+  // #39b/#39c（§19）：到期队列与四档评分。
+  http.get(`${API_BASE}/vocab/due`, () => ok({ items: [VOCAB_NOTE], total: 1 })),
+  http.post(`${API_BASE}/vocab/:word/review`, async ({ params, request }) => {
+    const body = (await request.json().catch(() => ({}))) as { grade?: string };
+    return ok({
+      ...VOCAB_NOTE,
+      word: String(params.word),
+      srs_stage: body.grade === 'again' ? 0 : 1,
+      srs_reps: 1,
+      srs_last_review_at: '2026-12-05T00:00:00Z',
+    });
+  }),
+
   // #38 文件响应不走 envelope（CSV；anki 为 TSV）
   http.get(`${API_BASE}/vocab/export`, ({ request }) => {
     const format = new URL(request.url).searchParams.get('format') ?? 'csv';
