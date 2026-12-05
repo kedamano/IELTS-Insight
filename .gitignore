@@ -75,5 +75,11 @@ id_ed25519.pub
 # ===== onedir 便携布局产物（build.ps1 -Onedir 组装，不入库）=====
 dist-portable/
 
+# ===== 源码运行时的本地库与归档（legacy 归档按仓库相对路径落下，不入库）=====
+/db/
+/backend/db/
+*.pre-ielts.*.bak
+*.pre-upgrade.*.sqlite
+
 # Claude Code 本地配置（含本机桥接地址，不进公开仓库）
 .claude/
