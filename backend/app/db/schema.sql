@@ -132,7 +132,9 @@ CREATE TABLE IF NOT EXISTS vocab(
   srs_lapses INTEGER NOT NULL DEFAULT 0,
   srs_ease REAL NOT NULL DEFAULT 2.5
 );
-CREATE INDEX IF NOT EXISTS idx_vocab_due ON vocab(srs_due_at);
+-- 注意：`idx_vocab_due` 不在这里建。依赖 v5 才补上的 `srs_due_at` 列，
+-- 老库 `CREATE TABLE IF NOT EXISTS` 会跳过建表，紧接着建索引就撞 `no such column`。
+-- 统一由迁移步骤 `_add_vocab_srs`（先加列、再 `CREATE INDEX IF NOT EXISTS`）负责。
 
 -- 全科模考会话（契约 §20，Wave 10）
 CREATE TABLE IF NOT EXISTS exam_sessions(
