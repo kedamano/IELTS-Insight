@@ -1,11 +1,11 @@
 {
   "schema": "ielts-manifest/1",
-  "generated_at": "2026-11-14T04:23:17Z",
+  "generated_at": "2026-12-05T04:46:10Z",
   "note": "索引文件，位于模块子目录之外；sets_loader 只加载 <module>/*.json，不要把本文件当 set。",
   "counts": {
     "speaking": 28,
     "listening": 5,
-    "reading": 4,
+    "reading": 5,
     "writing": 12
   },
   "sparring_count": 10,
@@ -50,6 +50,7 @@
     "reading": [
       "re_p_birdsong_01",
       "re_p_iceharvest_03",
+      "re_p_olfaction_05",
       "re_p_schoolbell_04",
       "re_p_verticalfarm_02"
     ],

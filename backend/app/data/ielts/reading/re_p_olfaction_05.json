@@ -1,0 +1,327 @@
+{
+  "id": "re_p_olfaction_05",
+  "module": "reading",
+  "kind": "practice",
+  "level": "upper-intermediate",
+  "target_band": 7.0,
+  "title": "The Neglected Sense: How Smell Was Relegated to the Back of the Mind",
+  "title_zh": "被忽视的感官：嗅觉如何被挤到意识的角落",
+  "topic": "science_neuroscience",
+  "source": "hand",
+  "generated_at": "2026-12-05T12:40:00Z",
+  "time_limit_sec": 1200,
+  "word_count": 805,
+  "instruction_zh": "阅读短文并回答第 1–13 题。第 1–5 题判断句子信息（TRUE / FALSE / NOT GIVEN）；第 6–9 题为段落标题配对，有两个标题为多余项；第 10–12 题从原文取词完成句子，每空不超过 TWO WORDS AND/OR A NUMBER；第 13 题为选择题。",
+  "passage": {
+    "paragraphs": [
+      {
+        "label": "A",
+        "text": "Ask a room of students which sense they would least like to lose and almost nobody names smell. Sight and hearing are the senses we guard, the ones whose failure we call disability; smell is the sense we apologize for. The slight is ancient. Philosophers ranked the senses by the nobility of their objects, and smell, tied to the body and its appetites, landed near the bottom. That ranking hardened into an assumption: that the human nose is feeble, a vestigial instrument we mostly ignore. The assumption suited a culture that prizes the abstract over the bodily, and it went largely unexamined for generations. Modern research has been dismantling that assumption, and the dismantling has proved surprisingly difficult, because the prejudice was built into the laboratory as well as the culture."
+      },
+      {
+        "label": "B",
+        "text": "The numbers long cited for human olfaction come from a handful of nineteenth-century studies that compared our thresholds for a few substances against those of dogs and rats. The comparisons were real but narrow, and they hardened into a slogan: humans can detect perhaps ten thousand odours. That figure, repeated in textbooks for a century, was quietly re-examined in 2014, when researchers reasoned that the number of distinguishable smells should scale with the number of receptor types the nose carries. Working from a combinatorial model, they arrived at a figure closer to a trillion. The precise number remains contested, but the direction of the correction is not: the human nose is far more discriminating than the old slogan allowed."
+      },
+      {
+        "label": "C",
+        "text": "Why, then, does smell feel so weak? Part of the answer is attention. Odours arrive continuously and without the sharp onsets that make a sound or a flash grab the mind, so the brain treats them as background and stops reporting them. Visit a bakery and the scent is overwhelming for a minute, then effectively gone, although the molecules have not left the room. Psychologists call this adaptation, and it is not a defect but a design choice: a sense that never stopped shouting about the ambient would leave no capacity for anything else. Evolution, in other words, spent its budget where it paid, and constant alarm about the air was not a good investment. What feels like dullness is, in large part, a filtering system working as intended."
+      },
+      {
+        "label": "D",
+        "text": "The wiring of the olfactory system explains more of the prejudice. Unlike the other senses, smell has almost no direct route to the cortex's analytical centres; its signals pass first through regions that handle emotion and memory. This is why a scent can retrieve a childhood scene with unnerving force before you have named the smell that triggered it. Neuroscientists once read this detour as evidence of primitiveness, a legacy of older brains. The reading has aged badly. The same circuitry that makes odour hard to introspect also makes it unusually effective at retrieving autobiographical detail, which is a strength, not a stub."
+      },
+      {
+        "label": "E",
+        "text": "The laboratory, too, had to be rebuilt before the sense could be studied fairly. Because humans cannot be asked to name most odours reliably, early experiments concluded that people are simply bad at smell, when in fact they are bad at naming it. Change the task from labelling to discriminating, and performance improves dramatically: presented with two slightly different mixtures, ordinary volunteers can tell them apart with an accuracy that startles them. The deficit, it turns out, sits in the vocabulary rather than the nose. Speakers of some languages, which maintain a rich and stable set of smell terms, describe odours with far greater consistency than English speakers do, which suggests the limitation is cultural rather than anatomical."
+      },
+      {
+        "label": "F",
+        "text": "Loss of smell, meanwhile, has been quietly re-evaluated as a serious condition rather than a minor inconvenience. Olfactory dysfunction affects a measurable share of adults and rises steeply with age, and it carries consequences that go well beyond the dinner table. Patients report that food loses its appeal, that they fail to notice smoke or gas leaks, and that the world comes to feel flattened and faintly unreal. Clinicians now screen for it, and researchers have documented that a sudden loss of smell can precede other neurological changes. A sense once dismissed as negligible has turned out to be an early signal worth reading."
+      },
+      {
+        "label": "G",
+        "text": "Rehabilitation has followed the science. The most widely recommended treatment is also the simplest: repeated, deliberate exposure to a small set of strong odours, twice a day, over months. The practice is unglamorous and the gains are modest and uneven, but controlled trials have shown measurable improvement in a meaningful fraction of patients, which is more than could be said a generation ago. What the turnaround illustrates is broader than one sense. A capacity neglected for centuries was assumed to be absent, and only when researchers questioned the ranking, the tests and the tasks did the neglected instrument reveal its range."
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "q1",
+      "type": "true_false_notgiven",
+      "number": 1,
+      "statement": "Students generally regard smell as the sense they would most regret losing.",
+      "answer": "FALSE",
+      "answer_label": "B",
+      "answer_paragraph": "A",
+      "answer_quote": "almost nobody names smell",
+      "explanation_zh": "A 段开头写「几乎没有学生会提到嗅觉」，说明学生最不愿失去的并不是嗅觉，题目与原文相反，为 FALSE。"
+    },
+    {
+      "id": "q2",
+      "type": "true_false_notgiven",
+      "number": 2,
+      "statement": "The long-standing estimate of ten thousand odours was based on a small number of early studies.",
+      "answer": "TRUE",
+      "answer_label": "A",
+      "answer_paragraph": "B",
+      "answer_quote": "come from a handful of nineteenth-century studies",
+      "explanation_zh": "B 段指出「一万种气味」这个数字源自十九世纪的少数几项研究（a handful），题目表述一致，为 TRUE。"
+    },
+    {
+      "id": "q3",
+      "type": "true_false_notgiven",
+      "number": 3,
+      "statement": "The trillion-odour figure has now been accepted by all researchers.",
+      "answer": "FALSE",
+      "answer_label": "B",
+      "answer_paragraph": "B",
+      "answer_quote": "The precise number remains contested",
+      "explanation_zh": "B 段明确说「具体数字仍有争议」（remains contested），并未被所有研究者接受，题目与原文相反，为 FALSE。"
+    },
+    {
+      "id": "q4",
+      "type": "true_false_notgiven",
+      "number": 4,
+      "statement": "Smell signals reach the cortex by the same route as the other senses.",
+      "answer": "FALSE",
+      "answer_label": "B",
+      "answer_paragraph": "D",
+      "answer_quote": "Unlike the other senses, smell has almost no direct route to the cortex",
+      "explanation_zh": "D 段首句强调嗅觉与其他感官不同，几乎没有直达皮层分析中枢的通路，题目与之相反，为 FALSE。"
+    },
+    {
+      "id": "q5",
+      "type": "true_false_notgiven",
+      "number": 5,
+      "statement": "Some languages provide more consistent smell vocabulary than English.",
+      "answer": "TRUE",
+      "answer_label": "A",
+      "answer_paragraph": "E",
+      "answer_quote": "describe odours with far greater consistency than English speakers do",
+      "explanation_zh": "E 段指出某些语言保有丰富稳定的气味词汇，其使用者的描述比英语使用者一致得多，题目与原文一致，为 TRUE。"
+    },
+    {
+      "id": "q6",
+      "type": "heading_match",
+      "number": 6,
+      "paragraph_label": "B",
+      "prompt": "Choose the correct heading for paragraph B from the list of headings below.",
+      "options_headings": [
+        {
+          "i": "i",
+          "text": "A filter that works by refusing to shout"
+        },
+        {
+          "i": "ii",
+          "text": "An old estimate overturned by a new model"
+        },
+        {
+          "i": "iii",
+          "text": "A detour through emotion and memory"
+        },
+        {
+          "i": "iv",
+          "text": "A training routine with modest but real gains"
+        },
+        {
+          "i": "v",
+          "text": "A warning sign that was long ignored"
+        },
+        {
+          "i": "vi",
+          "text": "When the measuring task, not the nose, was at fault"
+        },
+        {
+          "i": "vii",
+          "text": "Why no one offers up their sense of smell"
+        }
+      ],
+      "answer": "ii",
+      "answer_paragraph": "B",
+      "answer_quote": "The precise number remains contested, but the direction of the correction is not",
+      "explanation_zh": "B 段讲「一万种气味」这一旧估算被组合模型推翻、修正为接近一万亿，对应 ii「被新模型推翻的旧估算」。"
+    },
+    {
+      "id": "q7",
+      "type": "heading_match",
+      "number": 7,
+      "paragraph_label": "C",
+      "prompt": "Choose the correct heading for paragraph C from the list of headings below.",
+      "options_headings": [
+        {
+          "i": "i",
+          "text": "A filter that works by refusing to shout"
+        },
+        {
+          "i": "ii",
+          "text": "An old estimate overturned by a new model"
+        },
+        {
+          "i": "iii",
+          "text": "A detour through emotion and memory"
+        },
+        {
+          "i": "iv",
+          "text": "A training routine with modest but real gains"
+        },
+        {
+          "i": "v",
+          "text": "A warning sign that was long ignored"
+        },
+        {
+          "i": "vi",
+          "text": "When the measuring task, not the nose, was at fault"
+        },
+        {
+          "i": "vii",
+          "text": "Why no one offers up their sense of smell"
+        }
+      ],
+      "answer": "i",
+      "answer_paragraph": "C",
+      "answer_quote": "a sense that never stopped shouting about the ambient would leave no capacity for anything else",
+      "explanation_zh": "C 段解释嗅觉适应：大脑把持续存在的气味当背景、不再上报，即「靠沉默起作用的过滤器」，对应 i。"
+    },
+    {
+      "id": "q8",
+      "type": "heading_match",
+      "number": 8,
+      "paragraph_label": "E",
+      "prompt": "Choose the correct heading for paragraph E from the list of headings below.",
+      "options_headings": [
+        {
+          "i": "i",
+          "text": "A filter that works by refusing to shout"
+        },
+        {
+          "i": "ii",
+          "text": "An old estimate overturned by a new model"
+        },
+        {
+          "i": "iii",
+          "text": "A detour through emotion and memory"
+        },
+        {
+          "i": "iv",
+          "text": "A training routine with modest but real gains"
+        },
+        {
+          "i": "v",
+          "text": "A warning sign that was long ignored"
+        },
+        {
+          "i": "vi",
+          "text": "When the measuring task, not the nose, was at fault"
+        },
+        {
+          "i": "vii",
+          "text": "Why no one offers up their sense of smell"
+        }
+      ],
+      "answer": "vi",
+      "answer_paragraph": "E",
+      "answer_quote": "The deficit, it turns out, sits in the vocabulary rather than the nose",
+      "explanation_zh": "E 段指出早期实验把「不擅长命名」误判为「不擅长嗅觉」，问题出在任务与词汇而非鼻子，对应 vi。"
+    },
+    {
+      "id": "q9",
+      "type": "heading_match",
+      "number": 9,
+      "paragraph_label": "G",
+      "prompt": "Choose the correct heading for paragraph G from the list of headings below.",
+      "options_headings": [
+        {
+          "i": "i",
+          "text": "A filter that works by refusing to shout"
+        },
+        {
+          "i": "ii",
+          "text": "An old estimate overturned by a new model"
+        },
+        {
+          "i": "iii",
+          "text": "A detour through emotion and memory"
+        },
+        {
+          "i": "iv",
+          "text": "A training routine with modest but real gains"
+        },
+        {
+          "i": "v",
+          "text": "A warning sign that was long ignored"
+        },
+        {
+          "i": "vi",
+          "text": "When the measuring task, not the nose, was at fault"
+        },
+        {
+          "i": "vii",
+          "text": "Why no one offers up their sense of smell"
+        }
+      ],
+      "answer": "iv",
+      "answer_paragraph": "G",
+      "answer_quote": "controlled trials have shown measurable improvement in a meaningful fraction of patients",
+      "explanation_zh": "G 段介绍嗅觉康复训练（反复暴露于若干强烈气味），疗效有限但确有 measurable improvement，对应 iv。注意 vii 描述的是 A 段，v 描述的是 F 段，均为多余项。"
+    },
+    {
+      "id": "q10",
+      "type": "sentence_completion",
+      "number": 10,
+      "prompt": "A scent in a bakery feels overwhelming at first and then effectively ______, even though the molecules remain.",
+      "word_limit": 2,
+      "answer": "gone",
+      "accepted_alternatives": [
+        "effectively gone"
+      ],
+      "answer_paragraph": "C",
+      "answer_quote": "the scent is overwhelming for a minute, then effectively gone",
+      "explanation_zh": "C 段：进面包店时气味浓烈，一分钟后「 effectively gone」，尽管分子并未离开房间，答案为 gone。"
+    },
+    {
+      "id": "q11",
+      "type": "sentence_completion",
+      "number": 11,
+      "prompt": "Early experiments mistook people's inability to ______ most odours for a weakness of the sense itself.",
+      "word_limit": 2,
+      "answer": "name",
+      "accepted_alternatives": [
+        "name reliably",
+        "labelling"
+      ],
+      "answer_paragraph": "E",
+      "answer_quote": "humans cannot be asked to name most odours reliably",
+      "explanation_zh": "E 段：因为人无法可靠地「命名」大多数气味，早期实验便误以为人嗅觉差，答案为 name。"
+    },
+    {
+      "id": "q12",
+      "type": "sentence_completion",
+      "number": 12,
+      "prompt": "The share of adults affected by olfactory dysfunction rises steeply with ______.",
+      "word_limit": 2,
+      "answer": "age",
+      "accepted_alternatives": [
+        "with age"
+      ],
+      "answer_paragraph": "F",
+      "answer_quote": "rises steeply with age",
+      "explanation_zh": "F 段：嗅觉功能障碍在成年人中占一定比例，且随年龄「急剧上升」，答案为 age。"
+    },
+    {
+      "id": "q13",
+      "type": "multiple_choice",
+      "number": 13,
+      "prompt": "What point does the writer make about the olfactory system's route through emotion and memory?",
+      "options": [
+        "A. It prevents people from naming the smells they encounter.",
+        "B. It explains why smell was ranked above sight by philosophers.",
+        "C. It makes smell unusually good at retrieving personal memories.",
+        "D. It shows that older brains processed all senses in the same way."
+      ],
+      "answer": "C",
+      "answer_paragraph": "D",
+      "answer_quote": "makes it unusually effective at retrieving autobiographical detail",
+      "explanation_zh": "D 段：嗅觉信号先经情绪与记忆区域，这使它能异常有效地唤回自传体细节，故选 C。A 是 E 段的内容，B 与 A 段相反。"
+    }
+  ]
+}

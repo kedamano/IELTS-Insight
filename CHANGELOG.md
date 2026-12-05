@@ -17,6 +17,8 @@
 - 安全配置：bandit 扫描配置（`.bandit`）
 - 代码风格：ruff.toml（Python linter/formatter）、.eslintrc.yml（前端参考）
 - 开发文档：`DEVELOPMENT.md`（快速上手 + 代码风格 + 常见任务）
+- 第 5 套原创阅读题 `re_p_olfaction_05`（嗅觉研究，upper-intermediate / band 7.0，
+  805 词 / 13 题，覆盖 TFNG + 段落标题配对 + 句子补全 + 选择）
 
 ### 改进
 - 阅读做题页：固定双栏换成可拖动分隔条（←/→ 每次 2%），新增字号/栏宽显示设置；
@@ -27,7 +29,13 @@
 - 生成失败时 `report`（含 `rejected` 逐条原因）落库，界面不再只有一句「没有生成出任何合格的题目」
 
 ### 修复
-- 待补充
+- 老库升级撞 `no such column: srs_due_at`：schema.sql 末尾的到期索引依赖 v5 才补上的
+  SRS 列，老库（user_version=4，vocab 表已存在）`CREATE TABLE IF NOT EXISTS` 跳过建表后
+  紧接着建索引就崩，启动直接失败。索引改由 v5 迁移 `_add_vocab_srs` 建，并补 v4→最新
+  端到端回归测试拦住同类回归
+- 内容生成历史遗留：归一化（`target_band` 字符串 → 数值）上线前生成的两套 AI 题
+  （`sb_community_seed_swap_01` / `wr_t1_coastal_tourism_visitors_01`）band 存成了字符串，
+  装载器运行时静默拒绝、界面看不到。已修正为数值，现装载 63 条 / 拒绝 0 条
 
 ## [2.0.0] - 2026-11-08
 
